@@ -38,7 +38,14 @@ translate = [
     "sentencepiece>=0.2",
 ]
 
+# Reconnaissance des noms de personnes (Issue #59) : spaCy + modèle français (15 Mo, LGPL-LR). Installé par la CI (uv sync --group ner).
+ner = [
+    "spacy>=3.8,<3.9",
+    "fr-core-news-sm",
+]
+
 [tool.uv.sources]
+fr-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/fr_core_news_sm-3.8.0/fr_core_news_sm-3.8.0-py3-none-any.whl" }
 # Sur Linux, PyPI fournit torch avec CUDA (plusieurs Go) : on impose la version CPU.
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 

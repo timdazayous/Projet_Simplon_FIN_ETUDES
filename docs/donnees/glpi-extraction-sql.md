@@ -10,7 +10,7 @@ Cette page décrit la source de type **base de données** du projet : les ticket
 | Requête des tickets | `sql/glpi/tickets.sql` | Un ticket par ligne, avec catégorie, entité et nombre de suivis |
 | Requête des demandeurs | `sql/glpi/requesters.sql` | Les demandeurs des tickets lus |
 | Extraction et conversion | `scripts/extract_glpi_sql.py`, `src/data/glpi_sql.py` | Structure commune des scripts, schéma commun |
-| Pseudonymisation et masquage | `src/data/pseudonymize.py` | HMAC à clé, masquage du texte libre |
+| Pseudonymisation et masquage | `src/data/pseudonymize.py`, `src/data/name_masking.py` | HMAC à clé, masquage du texte libre, noms inconnus de GLPI |
 | Sortie | `data/raw/glpi/tickets.jsonl` (ignoré par Git), `state.json`, `extraction_report.json` | Une ligne JSON par ticket |
 
 Commandes (depuis la racine du dépôt, après la procédure de la page GLPI) :
@@ -21,6 +21,8 @@ uv run python scripts/extract_glpi_sql.py --full             # tout relire, fich
 uv run python scripts/extract_glpi_sql.py --since 2026-11-01T00:00:00+00:00 --limit 50
 uv run python scripts/extract_glpi_sql.py --explain          # plan d'exécution seul, aucune donnée lue
 ```
+
+Le masquage des noms que GLPI ne connaît pas demande le groupe de dépendances `ner` (`uv sync --group ner`, voir [Masquage des noms de personnes](masquage-noms.md)). Sans lui, l'extraction s'arrête (code 2). L'option `--names rules` en dispense, au prix d'un rappel plus bas : à ne pas utiliser sur de vrais tickets.
 
 Codes de sortie : 0 réussite, 2 option ou configuration invalide (variable ou clé manquante), 3 accès refusé au compte en lecture seule, 4 base injoignable après les nouvelles tentatives, 5 requête refusée ou en échec.
 
@@ -191,7 +193,7 @@ Aucune donnée brute n'est écrite sur disque : la conversion pseudonymise et ma
 
 ### Limites connues
 
-- **Un nom qui n'est pas connu de GLPI n'est pas détecté.** Les règles ne reconnaissent pas un nom de personne dans un texte libre : cela demanderait un modèle de reconnaissance d'entités nommées. Dans les tickets injectés, le demandeur n'est pas un utilisateur GLPI (voir la page GLPI), donc **son nom reste dans la signature des courriels**. Ces noms sont fictifs (projet de formation, aucune donnée réelle) ; avec de vrais tickets, il faudrait soit rattacher les demandeurs à des comptes GLPI, soit ajouter une détection d'entités nommées.
+- **Un nom qui n'est pas connu de GLPI est détecté par une combinaison de règles, d'une liste de prénoms et d'un modèle français** (Issue #59, voir [Masquage des noms de personnes](masquage-noms.md)). Rappel mesuré : 100 % sur 400 tickets du générateur (optimiste, les prénoms sont courants) et 91,9 % sur 37 noms de cas écrits à la main, dont des noms hors liste. Restent des oublis possibles : prénom rare écrit en minuscules ou au milieu d'une phrase brève. Il faut relire un échantillon de vrais tickets avant la phase 3. Les 300 tickets déjà extraits (`data/raw/glpi/`) l'ont été avant ce masquage : les extraire de nouveau avec `--full`.
 - Les adresses IP ne sont pas masquées (elles servent à l'analyse des alertes ; les adresses du projet sont dans les plages de documentation réservées).
 - Les formats de téléphone ou de secret non prévus passent au travers ; la liste des formats est dans `src/data/pseudonymize.py` et les tests l'élargissent à chaque cas relevé.
 
@@ -202,7 +204,7 @@ Aucune donnée brute n'est écrite sur disque : la conversion pseudonymise et ma
 | Domaine | Ce que vérifient les tests |
 |---|---|
 | Pseudonymisation | HMAC stable, insensible à la casse, dépendant de la clé et du type ; pas de collision sur 20 000 identifiants ; clé trop courte refusée sans être affichée ; les secrets et données personnelles fictifs de 400 tickets générés ont tous disparu |
-| Masquage | 17 formats de courriel, téléphone et secret ; noms connus en toute casse ; mot contenant un prénom laissé intact ; texte ordinaire inchangé ; masquage idempotent |
+| Masquage | 17 formats de courriel, téléphone et secret ; noms connus en toute casse ; mot contenant un prénom laissé intact ; texte ordinaire inchangé ; masquage idempotent ; noms inconnus de GLPI (tests dédiés dans `tests/test_name_masking.py`) |
 | Requêtes | Paramétrées, `is_deleted = 0`, filtre de date, pas de `SELECT *` ; script du compte : `SELECT` seul, aucun mot de passe écrit |
 | Conversion | Schéma commun, UTC, taxonomie (catégorie inconnue ou absente comptée), tickets sans texte écartés, demandeur sans compte |
 | Incrémental | Reprise depuis l'état, date liée en paramètre, mise à jour sans doublon, `--full`, `--since`, `--limit`, état illisible, lots de demandeurs |
@@ -246,7 +248,7 @@ Un test d'intégration contre l'instance réelle n'est pas inclus : il demande l
 
 **Nouvel essai du 16 novembre 2026, après la correction de l'incident #58** (voir la page GLPI) : GLPI vidé, puis 300 tickets réinjectés avec la même graine (42). Les 60 entités clientes ont été créées avec leur nom, et les 300 tickets y sont répartis (aucun sur la Root entity). Une seconde injection n'a rien créé (300 tickets et 60 entités déjà présents). L'extraction complète donne les mêmes compteurs que ci-dessus, et le champ `client` est désormais rempli pour les 300 tickets (60 valeurs distinctes, aucune vide). Les noms des clients sont fictifs et désignent des entreprises, pas des personnes : ils ne sont pas pseudonymisés.
 
-**Limite constatée** : `requesters_read = 0`. Les tickets injectés n'ont pas de demandeur rattaché (voir la page GLPI). Le masquage des noms n'a donc aucun nom connu à masquer, et les noms fictifs des signatures (par exemple « Sophie Lanterval ») restent en clair : aucun ticket ne contient `[NAME]`. Ces données sont générées, mais cette limite doit être levée avant tout traitement de vrais tickets (voir « Limites connues »).
+**Limite constatée** (corrigée depuis par l'Issue #59) : `requesters_read = 0`. Les tickets injectés n'ont pas de demandeur rattaché (voir la page GLPI). Le masquage des noms n'avait donc aucun nom connu à masquer, et les noms fictifs des signatures (par exemple « Sophie Lanterval ») restaient en clair. La détection des noms inconnus de GLPI (page [Masquage des noms de personnes](masquage-noms.md)) lève cette limite.
 
 ## Balises de masquage
 

@@ -27,6 +27,7 @@ from src.data.glpi_sql import (  # noqa: E402
     load_sql_config,
     run_extraction,
 )
+from src.data.name_masking import NerUnavailableError, build_detector  # noqa: E402
 from src.data.pseudonymize import PseudonymizationKeyError, Pseudonymizer, load_key  # noqa: E402
 
 
@@ -43,6 +44,13 @@ def main() -> int:
     parser.add_argument("--since", type=parse_since, help="ISO 8601 date (UTC if no offset)")
     parser.add_argument("--full", action="store_true", help="ignore the state, rebuild the file")
     parser.add_argument("--limit", type=int, help="maximum number of tickets read")
+    parser.add_argument(
+        "--names",
+        choices=("full", "rules"),
+        default="full",
+        help="unknown person names: 'full' = rules + first names + spaCy model (needs "
+        "'uv sync --group ner'), 'rules' = without the model (lower recall, see docs)",
+    )
     parser.add_argument("--explain", action="store_true", help="write the EXPLAIN plan and stop")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
@@ -56,8 +64,9 @@ def main() -> int:
         return EXIT_CONFIG
     try:  # initialisation
         config = load_sql_config(args.env_file)
-        pseudonymizer = Pseudonymizer(load_key(args.env_file))
-    except (SqlConfigError, PseudonymizationKeyError) as error:
+        detector = build_detector(use_ner=args.names == "full")
+        pseudonymizer = Pseudonymizer(load_key(args.env_file), name_detector=detector)
+    except (SqlConfigError, PseudonymizationKeyError, NerUnavailableError) as error:
         print(f"Configuration invalide : {error}")
         return EXIT_CONFIG
 

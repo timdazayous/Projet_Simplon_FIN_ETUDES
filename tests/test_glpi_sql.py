@@ -394,3 +394,25 @@ def test_load_config_names_missing_variables_without_values(tmp_path: Path) -> N
         glpi_sql.load_sql_config(tmp_path / "absent.env")
     with pytest.raises(glpi_sql.SqlConfigError):
         glpi_sql.load_sql_config(write_env(tmp_path, GLPI_DB_HOST_PORT="abc"))
+
+
+def test_names_unknown_to_glpi_are_masked_before_the_disk_and_the_logs(
+    config: SqlConfig, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Issue #59: no requester is attached to the ticket, the signature must still be hidden."""
+    from src.data.name_masking import build_detector
+
+    caplog.set_level(logging.DEBUG)
+    row = ticket_row(
+        content="&lt;p&gt;Le poste de Mathieu plante.&lt;/p&gt;&lt;p&gt;Cordialement,&lt;br&gt;"
+        "Sophie Lanterval&lt;/p&gt;",
+        name="Poste lent",
+    )
+    pseudo = Pseudonymizer(KEY, name_detector=build_detector(use_ner=False))
+    report, _ = extract(
+        config, pseudo, tmp_path, FakeConnection(tickets=[row], requesters=[]), full=True
+    )
+    on_disk = "".join(p.read_text("utf-8") for p in tmp_path.iterdir())
+    for raw in ("Mathieu", "Sophie", "Lanterval"):
+        assert raw not in on_disk and raw not in caplog.text
+    assert report.masked["unknown_name"] == 2

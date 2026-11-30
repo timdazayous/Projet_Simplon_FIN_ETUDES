@@ -25,7 +25,7 @@ Le workflow `ci.yml` exécute deux jobs indépendants sur une machine Ubuntu. Le
 
 1. **Checkout** : récupération du code.
 2. **Installation de uv** : gestionnaire de dépendances Python du projet (action `astral-sh/setup-uv`, avec cache).
-3. **`uv sync --locked`** : installation de Python 3.12 et des dépendances, à partir de `pyproject.toml` et `uv.lock`. L'option `--locked` fait échouer la chaîne si `uv.lock` n'est plus à jour, ce qui garantit que la CI teste exactement les versions verrouillées.
+3. **`uv sync --locked --group ner`** : installation de Python 3.12 et des dépendances, à partir de `pyproject.toml` et `uv.lock`. L'option `--locked` fait échouer la chaîne si `uv.lock` n'est plus à jour, ce qui garantit que la CI teste exactement les versions verrouillées.
 4. **`uv run ruff check`** : analyse statique (erreurs, imports, bugs probables).
 5. **`uv run ruff format --check`** : vérifie le formatage sans modifier les fichiers.
 6. **`uv run pytest`** : exécute tous les tests et mesure la couverture.
@@ -41,7 +41,7 @@ Le workflow déclare `permissions: contents: read` : le jeton GitHub de la CI ne
 ## Exécuter les mêmes commandes en local
 
 ```bash
-uv sync --locked
+uv sync --locked --group ner
 uv run ruff check
 uv run ruff format --check
 uv run pytest
