@@ -3,8 +3,9 @@
 Every expected value was computed by hand from the table below (see ``ROWS``).
 
 These tests start a real Spark session (Java + pyspark, about 10 s and 1 GB of memory). The
-GitHub Actions job installs neither: they are **skipped there** (no pyspark module) and run in
-the Spark container, see ``docs/donnees/bigdata.md``:
+``lint-and-test`` CI job installs neither, so they are skipped there (no pyspark module). They
+run in the ``spark-tests`` CI job (Java 21 + pyspark, see ``docs/ci.md``) and in the Spark
+container, see ``docs/donnees/bigdata.md``:
 
     docker compose -f infra/spark/docker-compose.yml run --rm --entrypoint sh extract -c \
       "pip install -q --user pytest && python3 -m pytest -o addopts= tests/test_bigdata_spark.py"
@@ -19,7 +20,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-pytest.importorskip("pyspark", reason="pyspark absent (CI): tests run in the Spark container")
+pytest.importorskip("pyspark", reason="pyspark absent: see the spark-tests CI job")
 if sys.platform == "win32":  # pragma: no cover
     pytest.skip(
         "Windows natif : Spark exige winutils ; utiliser le conteneur", allow_module_level=True

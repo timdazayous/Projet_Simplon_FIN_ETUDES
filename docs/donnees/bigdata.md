@@ -50,7 +50,7 @@ docker compose -f infra/spark/docker-compose.yml run --rm queries
 # 4. Mesures avant / après
 docker compose -f infra/spark/docker-compose.yml run --rm benchmark
 
-# 5. Tests Spark (dans le conteneur ; ils sont sautés dans la CI, voir plus bas)
+# 5. Tests Spark (dans le conteneur ; la CI les exécute dans le job spark-tests)
 docker compose -f infra/spark/docker-compose.yml run --rm --entrypoint sh extract -c \
   "pip install -q --user pytest && python3 -m pytest -o addopts= tests/test_bigdata_spark.py tests/test_bigdata.py"
 ```
@@ -296,9 +296,9 @@ RAM libre minimale pendant ce benchmark : **0,88 Go**, sous le seuil de 1 Go fix
 |---|---|---|
 | `tests/test_history.py` | Plan des mois, répartition exacte du total, partitions, schéma, unicité des identifiants, dates cohérentes, absence de nom en clair, déterminisme, refus d'écraser | Partout, CI comprise |
 | `tests/test_bigdata.py` | Dossier absent, partition vide, période sans partition, Spark indisponible, échec Spark sans fuite de contenu, paramètres des requêtes | Partout, CI comprise (aucun Spark) |
-| `tests/test_bigdata_spark.py` | 12 tickets écrits à la main : chaque requête, la période (jour `until` exclu), les plans, l'extraction et ses compteurs, le code 6 | Conteneur Spark ; **sauté dans la CI** |
+| `tests/test_bigdata_spark.py` | 12 tickets écrits à la main : chaque requête, la période (jour `until` exclu), les plans, l'extraction et ses compteurs, le code 6 | Conteneur Spark **et** job `spark-tests` de la CI |
 
-Pourquoi les tests Spark sont sautés dans la CI : le job GitHub Actions n'installe que le groupe `dev` (ni `pyspark`, environ 400 Mo, ni Java configuré). Le test s'arrête avec `pytest.importorskip("pyspark")` et la raison est affichée. Ils sont aussi sautés sous Windows natif (Spark y exige `winutils`) et tournent dans le conteneur (21 tests, environ 30 s). Alternative écartée : installer pyspark et Java dans la CI, ce qui ajouterait plusieurs minutes à chaque exécution pour un test qui se lance en 30 s localement ; un job dédié pourra être ajouté si la CI de l'étape E4 le justifie.
+Les tests Spark tournent dans la CI, dans un job séparé `spark-tests` (Java 21 Temurin et `pyspark==4.1.1`, comme l'image `spark:4.1.1-java21-python3` ; voir `docs/ci.md`). Le job `lint-and-test` n'installe pas pyspark (environ 400 Mo) : le module y serait sauté avec `pytest.importorskip`. Les tests sont aussi sautés sous Windows natif (Spark y exige `winutils`) et tournent dans le conteneur (11 tests, environ 30 s).
 
 Les valeurs attendues sont calculées à la main à partir du tableau `ROWS` du test (par exemple, médiane de `service_desk` P3 : délais de 4 h, 6 h et 7 h, donc 6 h).
 
