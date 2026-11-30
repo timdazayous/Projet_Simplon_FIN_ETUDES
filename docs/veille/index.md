@@ -89,7 +89,7 @@ uv run python scripts/veille_digest.py --since 7d --mark-read     # et marque le
 
 **Rapport de compteurs** affiché en fin d'exécution : nombre d'articles, d'appels LLM, d'échecs, durée cumulée des appels, durée totale, fournisseur et modèle, nombre d'articles marqués comme lus.
 
-**Robustesse.** Si FreshRSS est indisponible, le script s'arrête avant tout traitement (code 3). Si un résumé échoue, l'article est listé avec la mention « non disponible » : il n'est jamais perdu. Le marquage comme lu n'a lieu qu'une fois le fichier écrit.
+**Robustesse.** Si FreshRSS est indisponible, le script s'arrête avant tout traitement (code 3). Si un résumé échoue, ou si le flux ne fournit aucun texte (cas du blog de Hugging Face), l'article est listé avec la mention « non disponible » et la raison : il n'est jamais perdu. Le marquage comme lu n'a lieu qu'une fois le fichier écrit.
 
 **Choix du fournisseur : Ollama en local par défaut.** Aucun texte ne quitte le poste, et la consommation reste sobre (petit modèle, 30 articles de 1 500 caractères au plus) : c'est l'argument d'éco-responsabilité du benchmark (C7). Groq reste possible avec `--provider groq` (rapide, mais les textes partent chez un tiers). Il n'y a pas de repli automatique vers Groq : un envoi externe doit rester un choix explicite. Le script réutilise le client unique de `src/llm/` (voir [Service LLM](../service-llm.md)).
 
@@ -109,7 +109,11 @@ Sources officielles consultées : [API compatible Google Reader de FreshRSS](htt
 
 #### Temps gagné
 
-Séance du sprint 2 : plus de 4 h, sans outil. Mesure avec le script à renseigner après le premier essai réel : durée du script, durée de lecture et de rédaction.
+Séance du sprint 2 : plus de 4 h, sans outil.
+
+**Premier essai réel (30 novembre 2026)**, avec Ollama `gemma3:4b` sur CPU : 10 articles, 11 appels au modèle (8 résumés et 3 brouillons de thème, 2 articles sans texte dans leur flux), 0 échec, **4 min 01 s**, soit environ 22 s par appel. Les 10 articles ont été rangés dans les 3 dossiers de FreshRSS, aucun dans « Autres » : le format des données supposé par le script est confirmé. Durée de lecture et de rédaction à mesurer lors de la première séance complète.
+
+**Ce que l'essai a montré** : le petit modèle **invente parfois des détails**. Il a par exemple appelé « llama-server » une version d'Ollama et proposé des actions sans rapport avec le projet (génération d'images). Les prompts interdisent désormais d'ajouter une information absente du texte, mais c'est surtout la preuve que la relecture par le développeur reste indispensable : le brouillon aide à trier, il ne remplace pas la lecture des sources.
 
 ### Partage des synthèses
 

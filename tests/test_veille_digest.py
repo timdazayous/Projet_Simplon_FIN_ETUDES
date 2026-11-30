@@ -93,7 +93,7 @@ def test_parse_since():
 def test_digest_marks_ai_and_leaves_sections_to_developer():
     report = Report()
     md = build_digest([article(text="ollama 0.40")], THEMES, FakeLLM(), report)
-    assert AI_MENTION in md and md.count(AI_MENTION.lower()) >= 2
+    assert AI_MENTION in md and md.count("généré par IA") >= 3  # header, theme draft, summary
     assert "## Ce que j'en retiens\n\n_À rédiger par le développeur._" in md
     assert "## Actions décidées" in md and "**Temps passé** : _à remplir_" in md
     assert report.llm_calls == 2 and report.provider == "ollama/m"  # 1 summary + 1 theme draft
@@ -110,6 +110,15 @@ def test_failed_summary_keeps_article_listed():
     )
     assert "#### Perdu ?" in md and "non disponible" in md and "#### Ok" in md
     assert report.llm_failures >= 1 and report.failed_titles == ["Perdu ?"]
+    assert "échec du résumé" in md
+
+
+def test_article_without_text_says_why_and_keeps_ia_upper_case():
+    report = Report()
+    md = build_digest([article("Vide", "", id_="1")], THEMES, FakeLLM(), report)
+    assert "le flux ne fournit pas de texte" in md and "échec du résumé" not in md
+    assert report.llm_failures == 0
+    assert "généré par IA" in md and "généré par ia" not in md
 
 
 def test_text_sent_to_llm_is_truncated():
