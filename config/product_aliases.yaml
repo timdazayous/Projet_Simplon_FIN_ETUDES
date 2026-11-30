@@ -1,0 +1,87 @@
+# Noms de produits reconnus dans les tickets (Issue #71). Documentation : docs/donnees/agregation.md.
+#
+# Les produits eux-mêmes viennent d'endoflife.date (data/raw/eol/products.jsonl) : cette
+# configuration ne fait qu'ajouter, pour chaque identifiant de config/eol_products.yaml, les
+# écritures que les gens utilisent dans un ticket (« serveur windows », « postgres », « fortigate »)
+# et le lien avec les avis du CERT-FR. L'identifiant et le libellé endoflife.date sont toujours
+# reconnus en plus : inutile de les répéter ici.
+#
+# Les alias sont comparés sans accents ni majuscules, entre deux limites de mot ; les espaces
+# acceptent aussi - et _. À l'écriture d'un alias, éviter les mots courants (« node », « word »,
+# « mail ») : un faux positif rattache à tort une fin de support à un ticket.
+
+# Un avis du CERT-FR est « récent » s'il a été publié au plus N jours avant la création du ticket.
+advisory_window_days: 90
+# Nombre maximal d'avis et de problèmes connus rattachés à un ticket (les plus récents).
+max_links_per_ticket: 5
+
+products:
+  windows-server:
+    aliases: ["serveur windows", "win server"]
+    certfr: [windows]
+  windows:
+    aliases: []
+    certfr: [windows]
+  ubuntu:
+    aliases: []
+    certfr: [ubuntu]
+  debian:
+    aliases: []
+    certfr: [debian]
+  rhel:
+    aliases: ["red hat", "redhat", "rhel"]
+    certfr: [red-hat-enterprise-linux, red-hat-enterprise-linux-server]
+  macos:
+    aliases: ["mac os"]
+    certfr: [macos]
+  msexchange:
+    aliases: ["exchange server", "microsoft exchange"]
+    certfr: []
+  mssqlserver:
+    aliases: ["sql server", "mssql"]
+    certfr: []
+  office:
+    aliases: ["microsoft office"]
+    certfr: [office]
+  esxi:
+    aliases: ["vmware esxi"]
+    certfr: []
+  proxmox-ve:
+    aliases: ["proxmox"]
+    certfr: []
+  veeam-backup-and-replication:
+    aliases: ["veeam backup", "veeam"]
+    certfr: [veeam-backup]
+  fortios:
+    aliases: ["fortigate"]
+    certfr: [fortios]
+  postgresql:
+    aliases: ["postgres", "postgre sql"]
+    certfr: [postgresql]
+  mariadb:
+    aliases: []
+    certfr: []
+  mysql:
+    aliases: []
+    certfr: [mysql]
+  php:
+    aliases: []
+    certfr: [php]
+  python:
+    aliases: []
+    certfr: [cpython]
+  nginx:
+    aliases: []
+    certfr: [nginx-open-source]
+  grafana:
+    aliases: []
+    certfr: []
+  docker-engine:
+    aliases: ["docker"]
+    certfr: [docker]
+  nodejs:
+    aliases: ["node js"]
+    certfr: [node-js]
+  redis:
+    aliases: []
+    certfr: []

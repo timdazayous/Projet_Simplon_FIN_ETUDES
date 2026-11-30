@@ -21,6 +21,14 @@ plugins:
   - search:
       lang: fr
 
+# Schémas Mermaid (docs/donnees/agregation.md) : chaque schéma est suivi d'une description textuelle.
+markdown_extensions:
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
 nav:
   - Accueil: index.md
   - Note de cadrage: cadrage.md
@@ -55,6 +63,7 @@ nav:
       - Dates de fin de support (endoflife.date): donnees/endoflife.md
       - Avis de sécurité du CERT-FR (API JSON): donnees/certfr.md
       - Problèmes connus de Windows (scraping): donnees/windows-known-issues.md
+      - Agrégation des sources en un jeu unique: donnees/agregation.md
       - Générateur de tickets synthétiques: generateur.md
   - Documentation: documentation.md
   - Intégration continue: ci.md

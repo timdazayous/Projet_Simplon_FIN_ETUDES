@@ -139,15 +139,16 @@ Les cinq sources ne décrivent pas toutes la même chose : il faut d'abord fixer
 
 | Ensemble | Sources | Clé |
 |---|---|---|
-| **Tickets et alertes** | Jeux publics, GLPI (SQL), historique big data | Identifiant d'origine préfixé par la source (`PUB-`, `GLPI-`, `GEN-`) |
+| **Tickets et alertes** | Jeux publics, GLPI (SQL), historique big data, générateur | Identifiant d'origine préfixé par la source (`PUB-`, `GLPI-`, `GEN-`) |
 | **Référentiel des produits** | endoflife.date, CERT-FR, problèmes connus de Windows | Nom de produit normalisé (par exemple `windows-server`) et version |
 
-Le jeu de données brutes unique est une table Parquet de tickets et d'alertes au **schéma commun**. Les informations de produit y sont rattachées par jointure lorsqu'un ticket cite un produit connu : fin de support atteinte, avis de sécurité récent.
+Le jeu de données brutes unique est une table Parquet de tickets et d'alertes au **schéma commun**. Les informations de produit y sont rattachées lorsqu'un ticket cite un produit connu : fin de support atteinte, avis de sécurité récent, problème connu. Le détail de l'implémentation, des règles de nettoyage et de l'essai réel est dans [Agrégation](agregation.md).
 
 | Champ du schéma commun | Description |
 |---|---|
 | `id`, `source`, `origin_id` | Identifiant unique, source d'origine, identifiant dans la source |
-| `created_at` | Date au format ISO 8601, en UTC |
+| `kind` | `ticket` ou `alert` (ajouté à l'implémentation : le générateur produit les deux) |
+| `created_at` | Date en UTC (type Parquet `timestamp` UTC, affichée en ISO 8601) ; vide pour les jeux publics, qui n'ont pas de date |
 | `channel` | Canal d'entrée (taxonomie) |
 | `subject`, `body` | Texte en français, **pseudonymisé** |
 | `language_source` | Langue d'origine avant traduction |
@@ -161,7 +162,7 @@ Règles d'homogénéisation :
 - dates converties en UTC au format ISO 8601 ;
 - texte en UTF-8, retours à la ligne normalisés, langue française ;
 - étiquettes ramenées à la taxonomie (`config/taxonomy.yaml`), sinon laissées vides et comptées ;
-- doublons supprimés (même texte normalisé) ;
+- doublons supprimés (même texte normalisé : minuscules et espaces réduits, chiffres conservés) ; la source de priorité la plus haute est gardée : GLPI, jeux publics, générateur, historique big data ;
 - entrées vides ou corrompues écartées et **comptées par motif** dans le rapport d'exécution.
 
 ## Sécurité et RGPD
@@ -182,7 +183,7 @@ Règles d'homogénéisation :
 | Injection des tickets générés dans GLPI (API v2) | Premier démarrage de GLPI | #52 (réalisée, 300 tickets injectés ; voir [GLPI](../glpi.md)) |
 | Source 3 : extraction SQL de GLPI | Injection | #53 (réalisée ; essai réel effectué sur 300 tickets, voir [Extraction SQL](glpi-extraction-sql.md)) |
 | Source 5 : historique Parquet et Spark SQL | Décision sur le volume (prise) | #62 et #63 (réalisées sur 20 000 tickets ; génération complète à faire, voir [Historique big data](bigdata.md)) |
-| Agrégation en un jeu unique | Les cinq sources | À créer |
+| Agrégation en un jeu unique | Les cinq sources | #71 (réalisée ; essai réel sur les sources présentes, voir [Agrégation](agregation.md)) |
 
 ## Décisions et points restant ouverts
 
