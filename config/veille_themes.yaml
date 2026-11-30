@@ -1,0 +1,12 @@
+# Themes of the watch digest (docs/veille/index.md). An article goes to the first theme
+# whose FreshRSS folder matches, else to the theme with the most keyword hits, else "Autres".
+themes:
+  - name: Services LLM et modèles légers
+    folders: ["Services LLM et modèles"]
+    keywords: [llm, ollama, groq, modèle, model, inference, inférence, qwen, gemma, huggingface]
+  - name: Réglementation de l'IA et des données
+    folders: ["Réglementation IA et données"]
+    keywords: [ai act, rgpd, gdpr, cnil, règlement, régulation, conformité, données personnelles]
+  - name: Outils du projet, sécurité et accessibilité
+    folders: ["Outils, sécurité et accessibilité"]
+    keywords: [vulnérabilité, cve, glpi, uv, ruff, zensical, mkdocs, rgaa, wcag, accessibilité, postgresql, docker, python]
