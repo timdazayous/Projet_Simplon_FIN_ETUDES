@@ -248,3 +248,20 @@
 **Contexte** : le masquage ne cachait que les noms des demandeurs connus de GLPI. Les signatures et les personnes citées dans le texte restaient en clair : fuite possible avec de vrais tickets, et dans un envoi à Groq.
 **Choix / Cause** : quatre détecteurs comparés sur 45 cas écrits à la main (37 noms) et 400 tickets du générateur (708 noms), sans les tickets réservés de GLPI : règles sur la signature, la salutation et la civilité ; liste de 304 prénoms courants ; modèle spaCy `fr_core_news_sm` (LGPL-LR, 15 Mo) ; propagation d'un nom trouvé à tout le texte. Retenu : la combinaison des quatre (rappel 100 % sur le générateur, 91,9 % sur les cas écrits, 6 à 14 ms par texte, 160 Mo de mémoire). Modèle activé par défaut, dans un groupe de dépendances optionnel `ner` que la CI installe. Écarté : le modèle seul (oublis de 8 % des noms et faux positifs sur les mots de début de phrase) et tout modèle plus gros.
 **Raison / Résolution** : le rappel est le critère premier (un nom oublié est une fuite). Si le modèle manque, l'extraction s'arrête plutôt que de masquer moins. Limites dites : le rappel sur le générateur est optimiste (prénoms courants communs aux deux listes, mots à ne pas masquer complétés après les faux positifs), la mesure honnête est celle des cas hors liste (6 noms sur 9). Détails : `docs/donnees/masquage-noms.md`.
+
+## 2026-11-30 — Source big data : historique Parquet et Spark SQL
+**Type** : décision
+**Contexte** : 5ᵉ et dernière source de données (#62, #63, PR #67). Historique de tickets générés, interrogé avec PySpark dans Docker sur le poste (sans GPU, RAM limitée).
+**Choix / Cause** :
+- **Stockage** : partitions `month=AAAA-MM`, compression ZSTD, groupes de 10 000 lignes triées par date.
+  - Mesures sur 20 000 tickets : 1,38 Mo, contre 2,21 Mo en Snappy et 6,47 Mo sans compression.
+  - Écartés : la partition par jour (trop de petits fichiers) et Snappy (plus gros).
+- **Image Spark** : celle du TP, `spark:4.1.1-java21-python3`, avec `pyspark==4.1.1` aligné. Conteneur limité à 3 Go et 2 CPU. Code et historique montés en lecture seule.
+- **Requêtes** : six requêtes Spark SQL paramétrées et versionnées dans `sql/bigdata/` (jointure, fenêtre, médiane approchée).
+- **Données synthétiques assumées** : date de résolution tirée au hasard selon la priorité, croissance de 1 % par mois.
+
+**Raison / Résolution** :
+- Sur 20 000 tickets, l'élagage des partitions divise par quatre la durée (1,38 s → 0,35 s). La projection de colonnes et les filtres poussés ne donnent pas de gain mesurable à ce volume : à mesurer sur 500 000 tickets, avec le développeur.
+- Pendant les essais de l'agent, la RAM libre est descendue à 0,88 Go : la génération complète se fera applications lourdes fermées.
+- Un `cd` en échec a écrit des fichiers dans le dossier principal. Ils ont été déplacés aussitôt et le dossier principal est resté propre.
+- Les tests Spark sont sautés en CI : suivi dans #68.
