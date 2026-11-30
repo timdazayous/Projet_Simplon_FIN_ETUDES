@@ -22,6 +22,11 @@ plugins:
       lang: fr
 
 # Schémas Mermaid (docs/donnees/agregation.md) : chaque schéma est suivi d'une description textuelle.
+# Mermaid est hébergé avec le site (version figée 12.3.0, licence MIT, empreinte vérifiée) :
+# sans lui, le thème le télécharge depuis unpkg.com, ce qui transmet l'adresse IP des visiteurs
+# à un tiers (même problème que les polices Google, #36). Voir docs/documentation.md.
+extra_javascript:
+  - assets/javascripts/vendor/mermaid-12.3.0.min.js
 markdown_extensions:
   - pymdownx.superfences:
       custom_fences:
