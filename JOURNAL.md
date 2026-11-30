@@ -265,3 +265,20 @@
 - Pendant les essais de l'agent, la RAM libre est descendue à 0,88 Go : la génération complète se fera applications lourdes fermées.
 - Un `cd` en échec a écrit des fichiers dans le dossier principal. Ils ont été déplacés aussitôt et le dossier principal est resté propre.
 - Les tests Spark sont sautés en CI : suivi dans #68.
+
+## 2026-11-30 — Agrégation des sources et Mermaid hébergé avec le site
+**Type** : décision
+**Contexte** : C3 (#71, PR #72) : rassembler les cinq sources en un jeu de données brutes unique. Tests Spark ajoutés à la CI (#68, PR #70).
+**Choix / Cause** :
+- **Doublons** : clé de texte normalisé qui garde les chiffres. La clé du corpus, qui les ignore, aurait fusionné à tort 4 alertes sur 1 500.
+- **Ordre de priorité entre sources** : GLPI, puis jeux publics, générateur et historique. Les copies injectées dans GLPI sont écartées.
+- **Dates** : aucune date inventée pour les jeux publics.
+- **Fin de support** : calculée à la date du ticket.
+- **RGPD** : masquage appliqué à tous les textes ; il a retrouvé 308 noms dans le fichier GLPI antérieur à #59. Aucun pseudonyme dans l'agrégat (clé jetable).
+
+En relisant, Opus a découvert que le thème du site téléchargeait Mermaid depuis unpkg.com dès qu'une page contenait un schéma : l'adresse IP de chaque visiteur partait chez un tiers (même problème que #36).
+**Raison / Résolution** :
+- **Premier essai** : 12 636 tickets gardés sur 13 139, 660 produits, 5,4 % de tickets rattachés à un produit. Les sources big data et Windows étaient absentes : essai à refaire.
+- **Mermaid** : version 12.3.0 hébergée avec le site (licence MIT, archive vérifiée par son empreinte SHA-512 npm, fichier figé par `.gitattributes`). Coût : 5,5 Mo mis en cache. Écartés : le CDN et des images pré-générées.
+- **Job `spark-tests`** : 11 tests exécutés en CI (Java 21, `pyspark==4.1.1`), en 37 à 50 s, en parallèle des autres jobs. Le chiffre de 21 tests annoncé jusque-là était faux.
+- **Scraping Windows** : arrêté par son garde-fou, car Microsoft affiche désormais ses dates au format ambigu `11/11/2026, 15:11 PT`. Suivi dans #73, à déboguer avec le développeur.
