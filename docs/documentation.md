@@ -16,6 +16,13 @@ La configuration du site est dans le fichier `mkdocs.yml` à la racine du dépô
 
 Par défaut, le thème (Material comme Zensical) charge ses polices depuis Google Fonts : chaque visiteur transmet alors son adresse IP à Google, sans en être informé, ce qui pose un problème au regard du RGPD. L'option `font: false` du thème désactive ce chargement : le site utilise les polices déjà installées sur l'appareil du visiteur. Le site publié ne charge ainsi aucune ressource depuis un service tiers, ce que l'on vérifie après chaque build avec `grep -rl "fonts.googleapis" site`, qui ne doit rien trouver. **Alternative écartée** : héberger les polices dans le dépôt, qui ajoute des fichiers à maintenir pour un gain purement esthétique.
 
+**Schémas Mermaid** : le thème télécharge lui aussi la bibliothèque Mermaid depuis `unpkg.com` dès qu'une page contient un schéma, sauf si elle est déjà chargée. Elle est donc hébergée avec le site (`docs/assets/javascripts/vendor/mermaid-12.3.0.min.js`, licence MIT dans `mermaid-LICENSE.txt`), déclarée dans `extra_javascript`. La version est figée : elle a été choisie publiée depuis plus de deux semaines, et son archive a été vérifiée avec l'empreinte SHA-512 publiée par npm. Pour la mettre à jour, il faut refaire la même vérification.
+
+- **Coût en éco-conception** : 5,5 Mo, chargés une fois puis gardés en cache par le navigateur, sur toutes les pages, et pas seulement celles qui ont un schéma. C'est accepté pour garder un site sans aucun appel à un tiers.
+- **Alternatives écartées** : le CDN, qui transmet l'adresse IP des visiteurs à un tiers ; et des images pré-générées, qui demanderaient Node.js et un navigateur sans interface dans la CI, et qui ne se relisent plus en texte dans les PR.
+
+Le contrôle après chaque build devient : `grep -rlE '(src|href)="https?://[^"]*(googleapis|unpkg|jsdelivr)' site --include=*.html` ne doit rien trouver (aucune ressource chargée depuis un tiers). Le bundle JavaScript du thème contient encore l'adresse du CDN, mais ne l'utilise pas puisque Mermaid est déjà chargé.
+
 ## Commandes en local
 
 | Commande | Rôle |
