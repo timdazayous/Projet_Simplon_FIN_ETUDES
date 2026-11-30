@@ -31,6 +31,30 @@ jobs:
       - name: Tests (pytest + couverture)
         run: uv run pytest
 
+  spark-tests:
+    # Tests Spark SQL et extraction (Issues #62, #63) : job séparé pour garder lint-and-test rapide.
+    # Java 21 et pyspark 4.1.1 comme l'image spark:4.1.1-java21-python3 (docs/donnees/bigdata.md).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer Java 21 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Installer uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Installer les dépendances (groupe bigdata)
+        run: uv sync --locked --group bigdata
+
+      - name: Tests Spark (aucun test ne doit être sauté)
+        run: uv run pytest tests/test_bigdata_spark.py -o addopts= -rs -v
+
   valider-compose-glpi:
     # Valide la syntaxe du compose de GLPI sans démarrer de conteneur ni télécharger d'image.
     runs-on: ubuntu-latest

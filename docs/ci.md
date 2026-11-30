@@ -21,7 +21,7 @@
 
 ## Étapes
 
-Le workflow `ci.yml` exécute deux jobs indépendants sur une machine Ubuntu. Le job `lint-and-test` enchaîne :
+Le workflow `ci.yml` exécute trois jobs indépendants sur une machine Ubuntu. Le job `lint-and-test` enchaîne :
 
 1. **Checkout** : récupération du code.
 2. **Installation de uv** : gestionnaire de dépendances Python du projet (action `astral-sh/setup-uv`, avec cache).
@@ -33,6 +33,29 @@ Le workflow `ci.yml` exécute deux jobs indépendants sur une machine Ubuntu. Le
 Si une étape échoue, les suivantes ne sont pas exécutées et la CI est rouge.
 
 Le job `valider-compose-glpi` exécute `docker compose -f infra/glpi/docker-compose.yml config -q` avec des mots de passe factices passés par variables d'environnement. Il vérifie la syntaxe et l'interpolation du fichier sans démarrer de conteneur ni télécharger d'image : il dure quelques secondes (compétence C15, configuration d'environnement versionnée et validée).
+
+
+Le job `spark-tests` exécute les 11 tests Spark (`tests/test_bigdata_spark.py` : requêtes Spark SQL et extraction, compétences C1 et C2) :
+
+1. **`actions/setup-java@v5`** : Java 21, distribution `temurin`, comme l'image `spark:4.1.1-java21-python3` de la stack locale.
+2. **`uv sync --locked --group bigdata`** : installe `pyspark==4.1.1` (version épinglée, identique à l'image) et ses dépendances. Le groupe `bigdata` est installé seul, sans `ner` : le job reste léger.
+3. **`uv run pytest tests/test_bigdata_spark.py -o addopts= -rs -v`** : `-o addopts=` retire la couverture (inutile ici), `-v` liste chaque test et `-rs` affiche la raison de tout test sauté. Le journal doit se terminer par `11 passed` et ne contenir aucune ligne `SKIPPED`.
+
+Mesures sur la PR #70 (GitHub Actions, `ubuntu-latest`) :
+
+| Job | Durée |
+|---|---|
+| `lint-and-test` | 25 s |
+| `spark-tests` | 40 s (installation des dépendances 16 s, tests 16 s) |
+| `valider-compose-glpi` | 4 s |
+
+Les jobs s'exécutent en parallèle : la CI dure donc environ 40 s, pas la somme. Le cache uv (`enable-cache`, clé fondée sur `uv.lock`) était déjà présent lors de cette mesure ; il ne contient que de petits fichiers (environ 2,6 Ko) : les roues de pyspark sont retéléchargées à chaque exécution (16 s).
+
+**Choix : un job séparé.** `lint-and-test` reste rapide (25 s) et ne télécharge pas pyspark ; une panne de Spark ou de Java est isolée dans son propre job, lisible directement dans la liste des vérifications de la PR.
+
+**Alternative écartée : un conteneur Spark en CI** (`docker compose` de `infra/spark/`). Il tirerait l'image Spark (plusieurs centaines de Mo) et monterait la stack pour 11 tests qui tournent en 16 s avec Java installé par `setup-java`.
+
+**Filtre `paths` écarté.** Un job conditionné par `paths` n'est pas exécuté sur une PR de documentation ; s'il devenait une vérification obligatoire de la protection de branche, la PR resterait bloquée en attente. Le job coûte 40 s et tourne en parallèle : l'économie ne justifie pas ce risque ni la complexité.
 
 ## Sécurité de la chaîne
 
