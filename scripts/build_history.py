@@ -2,7 +2,7 @@
 
 Usage:
     uv run --group bigdata python scripts/build_history.py --seed 42 --tickets 500000 \
-        --start 2024-01-01 --end 2026-12-31
+        --start 2023-12-01 --end 2026-11-30
     uv run --group bigdata python scripts/build_history.py --tickets 20000 --overwrite
 
 Output (ignored by Git): data/bigdata/tickets/month=AAAA-MM/part-0.parquet,
@@ -37,8 +37,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--seed", type=int, default=42, help="same seed = same rows")
     parser.add_argument("--tickets", type=int, default=500_000, help="total number of tickets")
-    parser.add_argument("--start", type=date.fromisoformat, default=date(2024, 1, 1))
-    parser.add_argument("--end", type=date.fromisoformat, default=date(2026, 12, 31))
+    parser.add_argument("--start", type=date.fromisoformat, default=date(2023, 12, 1))
+    parser.add_argument("--end", type=date.fromisoformat, default=date(2026, 11, 30))
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--compression", choices=COMPRESSIONS, default="zstd")
     parser.add_argument("--growth", type=float, default=0.01, help="monthly volume growth")
