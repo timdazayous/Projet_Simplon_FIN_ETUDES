@@ -1,0 +1,48 @@
+# Spark (source big data, Issues #62 et #63) : image du TP de formation, version epinglee.
+# Depuis la racine du depot :
+#   docker compose -f infra/spark/docker-compose.yml run --rm extract
+#   docker compose -f infra/spark/docker-compose.yml run --rm queries
+# Procedure complete et mesures : docs/donnees/bigdata.md
+#
+# Principe du moindre privilege : le code est monte en lecture seule, l'historique aussi ;
+# seul data/raw/bigdata/ est inscriptible (resultat de l'extraction et rapports).
+
+name: triage-spark
+
+x-spark: &spark
+  # Meme image que le TP (Tuto_PySpark/docker-compose.yml) : Spark 4.1.1, Java 21, Python 3.10.
+  # Le module pyspark n'est pas installe dans l'image : on pointe vers celui livre avec Spark.
+  image: spark:4.1.1-java21-python3
+  working_dir: /workspace
+  environment:
+    PYTHONPATH: /workspace:/opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.9-src.zip
+    PYTHONDONTWRITEBYTECODE: "1"
+    HOME: /tmp  # l'utilisateur spark n'a pas de dossier personnel (pip --user pour les tests)
+  volumes:
+    - ../../src:/workspace/src:ro
+    - ../../scripts:/workspace/scripts:ro
+    - ../../sql:/workspace/sql:ro
+    - ../../tests:/workspace/tests:ro
+    - ../../data/bigdata:/workspace/data/bigdata:ro
+    - ../../data/raw/bigdata:/workspace/data/raw/bigdata
+  # Memoire : 3 Go pour le conteneur dont 2 Go pour le driver Spark (spark.driver.memory,
+  # voir src/bigdata/extraction.py). Le poste a ~15 Go, mais la VM Docker ne dispose que
+  # d'environ 4 Go et les conteneurs GLPI tournent deja.
+  mem_limit: 3g
+  cpus: 2
+
+services:
+  extract:
+    <<: *spark
+    container_name: triage-spark-extract
+    command: ["python3", "scripts/extract_bigdata.py"]
+
+  queries:
+    <<: *spark
+    container_name: triage-spark-queries
+    command: ["python3", "scripts/run_bigdata_queries.py"]
+
+  benchmark:
+    <<: *spark
+    container_name: triage-spark-benchmark
+    command: ["python3", "scripts/benchmark_bigdata.py"]
