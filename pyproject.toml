@@ -16,6 +16,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "pyarrow>=18",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "ruff>=0.16.10",
@@ -29,6 +30,12 @@ data = [
     "pyarrow>=18",
     "psutil>=6",
     "openpyxl>=3.1.5",
+]
+# Historique big data (Issues #62 et #63) : lecture Spark dans Docker, versions épinglées.
+bigdata = [
+    "pyarrow>=18",
+    "psutil>=6",
+    "pyspark==4.1.1",
 ]
 # Traduction OPUS-MT sur CPU : dépendances lourdes, groupe séparé.
 translate = [
