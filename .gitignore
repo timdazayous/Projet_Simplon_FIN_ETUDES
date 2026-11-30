@@ -55,3 +55,5 @@ media/
 
 # Historique big data (Issue #62) : genere, jamais versionne
 data/bigdata/*
+# Brouillons de veille générés par IA (hors dépôt, Issue #55)
+data/veille/

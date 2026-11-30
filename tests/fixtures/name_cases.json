@@ -1,0 +1,230 @@
+{
+ "_comment": "Cas ecrits a la main (Issue #59). Les noms de personnes sont entre [[ ]] ; tout le reste doit rester intact. Tous les noms sont inventes.",
+ "cases": [
+  {
+   "id": "sig-classique",
+   "category": "signature",
+   "text": "Bonjour,\n\nL'imprimante du bureau ne répond plus.\n\nCordialement,\n[[Sophie Lanterval]]"
+  },
+  {
+   "id": "sig-bien-cordialement",
+   "category": "signature",
+   "text": "Bonjour,\n\nImpossible d'ouvrir ma boîte mail.\n\nBien cordialement,\n[[Julien Marcelande]]\nCabinet Fournilune"
+  },
+  {
+   "id": "sig-merci",
+   "category": "signature",
+   "text": "Le VPN ne se connecte plus depuis ce matin.\n\nMerci d'avance,\n[[Camille Dorbeval]]"
+  },
+  {
+   "id": "sig-meme-ligne",
+   "category": "signature",
+   "text": "Pouvez-vous réinitialiser mon accès ?\n\nCordialement, [[Hugo Belcourin]]"
+  },
+  {
+   "id": "sig-compose",
+   "category": "signature",
+   "text": "Le serveur de fichiers est lent.\n\nBonne journée,\n[[Marie-Claire Fougerolle]]"
+  },
+  {
+   "id": "sig-particule",
+   "category": "signature",
+   "text": "Merci de passer voir le poste.\n\nCordialement,\n[[Antoine de la Tessonvale]]"
+  },
+  {
+   "id": "sig-majuscules",
+   "category": "signature",
+   "text": "Écran noir au démarrage.\n\nCordialement,\n[[Léa DUFRESVAL]]"
+  },
+  {
+   "id": "sig-civilite",
+   "category": "signature",
+   "text": "Mon badge ne fonctionne plus.\n\nRespectueusement,\nMme [[Claire Armorquin]]"
+  },
+  {
+   "id": "sig-prenom-seul",
+   "category": "signature",
+   "text": "Merci de rappeler dès que possible.\n\nCordialement,\n[[Nicolas]]"
+  },
+  {
+   "id": "sig-seule-fin",
+   "category": "signature",
+   "text": "Demande de création d'un compte pour un nouvel arrivant lundi.\n\n[[Emma Savernoy]]"
+  },
+  {
+   "id": "sig-apres-fond",
+   "category": "signature",
+   "text": "Cordialement,\n[[Thomas Ventrelac]]\nResponsable administratif\n01 99 00 12 34"
+  },
+  {
+   "id": "corps-poste-de",
+   "category": "corps",
+   "text": "Bonjour, le poste de [[Mathieu]] ne démarre plus depuis la mise à jour."
+  },
+  {
+   "id": "corps-prevenir",
+   "category": "corps",
+   "text": "Merci de prévenir [[Inès Quesnavel]] quand l'accès sera rétabli."
+  },
+  {
+   "id": "corps-avec",
+   "category": "corps",
+   "text": "J'ai déjà essayé avec [[Damien]] mais l'imprimante reste hors ligne."
+  },
+  {
+   "id": "corps-chez",
+   "category": "corps",
+   "text": "Le problème touche aussi le portable de [[Laure Ostrevane]] à la comptabilité."
+  },
+  {
+   "id": "corps-plusieurs",
+   "category": "corps",
+   "text": "Le scanner est en panne chez [[Vincent Pellanoir]] et chez [[Manon Lorvenet]]."
+  },
+  {
+   "id": "corps-debut-phrase",
+   "category": "corps",
+   "text": "Le partage est inaccessible. [[Baptiste]] a essayé de redémarrer, sans succès."
+  },
+  {
+   "id": "corps-repete",
+   "category": "corps",
+   "text": "[[Julie Montferane]] n'arrive plus à se connecter. Pouvez-vous appeler [[Julie]] au plus vite ?\n\nCordialement,\n[[Julie Montferane]]"
+  },
+  {
+   "id": "corps-mot-commun-pierre",
+   "category": "ambigu",
+   "text": "Le serveur de [[Pierre]] ne répond plus, merci de regarder."
+  },
+  {
+   "id": "corps-mot-commun-rose",
+   "category": "ambigu",
+   "text": "Bonjour [[Rose]], le badge est prêt. La carte rose reste à récupérer."
+  },
+  {
+   "id": "corps-mot-commun-olive",
+   "category": "ambigu",
+   "text": "Le dossier d'[[Olive]] est partagé avec la comptabilité."
+  },
+  {
+   "id": "bonjour-prenom",
+   "category": "salutation",
+   "text": "Bonjour [[Pierre]],\n\nVoici la procédure demandée pour le VPN."
+  },
+  {
+   "id": "bonjour-monsieur",
+   "category": "salutation",
+   "text": "Bonjour Monsieur [[Dufresval]],\n\nVotre ticket est pris en charge."
+  },
+  {
+   "id": "cher-prenom",
+   "category": "salutation",
+   "text": "Cher [[Maxime]],\n\nLe renouvellement du certificat est planifié."
+  },
+  {
+   "id": "titre-dr",
+   "category": "salutation",
+   "text": "Le Dr [[Rochevaine]] demande un accès à la messagerie partagée."
+  },
+  {
+   "id": "garder-pierre-minuscule",
+   "category": "garder",
+   "text": "Le poste est posé sur une pierre plate près de la fenêtre."
+  },
+  {
+   "id": "garder-rose",
+   "category": "garder",
+   "text": "Le témoin du routeur est rose clair, puis il clignote."
+  },
+  {
+   "id": "garder-olive",
+   "category": "garder",
+   "text": "Le dossier « huile d'olive » est vide dans le partage."
+  },
+  {
+   "id": "garder-produits",
+   "category": "garder",
+   "text": "Windows Update échoue sur Microsoft Teams et Outlook depuis hier.\n\nCordialement,\nWindows Update"
+  },
+  {
+   "id": "garder-service",
+   "category": "garder",
+   "text": "Merci de transmettre au Support Informatique.\n\nCordialement,\nService Comptabilité"
+  },
+  {
+   "id": "garder-majuscule-phrase",
+   "category": "garder",
+   "text": "Bonjour,\n\nDepuis lundi, l'accès à SharePoint est refusé. Pourtant le compte est actif. Merci de vérifier le groupe Active Directory."
+  },
+  {
+   "id": "garder-lieux",
+   "category": "garder",
+   "text": "Le site de Lyon et celui de Nantes n'accèdent plus à Google Drive depuis 9 h."
+  },
+  {
+   "id": "garder-ticket",
+   "category": "garder",
+   "text": "Suite au ticket #48213, l'imprimante HP LaserJet de l'étage Marketing est toujours en erreur E3."
+  },
+  {
+   "id": "garder-mois",
+   "category": "garder",
+   "text": "La migration est prévue en Janvier. Le mardi 3 Mars, le VPN sera coupé."
+  },
+  {
+   "id": "garder-alerte",
+   "category": "garder",
+   "text": "PROBLEM: Disk space low on SRV-FILE01 (C: 94 % used) - Zabbix trigger High"
+  },
+  {
+   "id": "garder-merci-ligne",
+   "category": "garder",
+   "text": "Le certificat expire demain.\n\nMerci d'avance,\nÀ bientôt"
+  },
+  {
+   "id": "garder-balises",
+   "category": "garder",
+   "text": "Contactez [NAME] au [PHONE] ou à [EMAIL] pour [PASSWORD]."
+  },
+  {
+   "id": "hors-liste-prenom-1",
+   "category": "hors-liste",
+   "text": "Le poste de [[Tiffany]] ne démarre plus depuis la mise à jour."
+  },
+  {
+   "id": "hors-liste-prenom-2",
+   "category": "hors-liste",
+   "text": "Pouvez-vous rappeler [[Wassim]] au sujet de l'imprimante du couloir ?"
+  },
+  {
+   "id": "hors-liste-prenom-3",
+   "category": "hors-liste",
+   "text": "L'accès partagé a été créé pour [[Anouk Rivelombre]] à la comptabilité."
+  },
+  {
+   "id": "hors-liste-nom-seul",
+   "category": "hors-liste",
+   "text": "Le portable de [[Lanterval]] affiche un écran bleu."
+  },
+  {
+   "id": "hors-liste-nom-courant",
+   "category": "hors-liste",
+   "text": "Merci de bloquer le compte de Monsieur [[Dupont]] jusqu'à nouvel ordre."
+  },
+  {
+   "id": "hors-liste-anglais",
+   "category": "hors-liste",
+   "text": "Please ask [[Kylian Mbeki]] to reset the VPN token."
+  },
+  {
+   "id": "hors-liste-minuscule",
+   "category": "hors-liste",
+   "text": "le poste de [[soraya]] est lent depuis lundi"
+  },
+  {
+   "id": "hors-liste-deux",
+   "category": "hors-liste",
+   "text": "Les comptes de [[Tiffany]] et de [[Wassim]] sont à migrer vers le nouveau tenant."
+  }
+ ]
+}

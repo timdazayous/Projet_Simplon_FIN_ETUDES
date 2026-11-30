@@ -20,7 +20,7 @@ jobs:
           enable-cache: true
 
       - name: Installer les dépendances
-        run: uv sync --locked
+        run: uv sync --locked --group ner
 
       - name: Lint (ruff check)
         run: uv run ruff check

@@ -65,6 +65,52 @@ Les articles retenus pour la veille sont mis en **favori**. Les articles lus mai
 
 Les sources sans flux RSS (pages de changelog, actualités sans flux) sont consultées directement pendant la séance. La liste figure dans les [sources](sources.md).
 
+### Brouillon automatique (Issue #55)
+
+Le script `scripts/veille_digest.py` prépare la séance : il récupère les articles non lus de FreshRSS, les regroupe par thème (`config/veille_themes.yaml`), résume chacun en 2 à 3 phrases et rédige un brouillon par thème (faits marquants, impacts possibles, actions à envisager). **Tout ce qui est produit par le LLM porte la mention « Résumé généré par IA »**, y compris le brouillon lui-même.
+
+**Répartition du travail.** L'IA prépare, le développeur décide : il lit le brouillon, ouvre les sources, corrige ou supprime, puis rédige lui-même « Ce que j'en retiens » et « Actions décidées » (ces sections restent vides dans le brouillon, avec le temps passé). Une synthèse entièrement écrite par l'IA est écartée : la compétence C6 évalue la veille du développeur.
+
+```bash
+uv run python scripts/veille_digest.py --since 7d                 # brouillon des 7 derniers jours
+uv run python scripts/veille_digest.py --since 7d --mark-read     # et marque les articles comme lus
+```
+
+| Option | Rôle | Défaut |
+|---|---|---|
+| `--since` | Période (`7d` ou `AAAA-MM-JJ`) | `7d` |
+| `--max-articles` | Nombre maximal d'articles résumés (borne la durée sur CPU) | 30 |
+| `--max-chars` | Caractères de l'article envoyés au modèle | 1500 |
+| `--provider` | `ollama` (local) ou `groq` | `ollama` |
+| `--mark-read` | Marque les articles listés comme lus, après l'écriture du fichier | désactivé |
+| `--no-theme-drafts` | Saute les brouillons par thème (un appel de moins par thème) | désactivé |
+
+**Sortie** : `data/veille/AAAA-MM-JJ-brouillon.md`, dossier ignoré par Git. Les textes des articles sont des contenus tiers : ils ne sont jamais versionnés ni journalisés. Seule la synthèse validée par le développeur est copiée dans `docs/veille/AAAA-MM-JJ.md`, avec la mention des parties générées.
+
+**Rapport de compteurs** affiché en fin d'exécution : nombre d'articles, d'appels LLM, d'échecs, durée cumulée des appels, durée totale, fournisseur et modèle, nombre d'articles marqués comme lus.
+
+**Robustesse.** Si FreshRSS est indisponible, le script s'arrête avant tout traitement (code 3). Si un résumé échoue, l'article est listé avec la mention « non disponible » : il n'est jamais perdu. Le marquage comme lu n'a lieu qu'une fois le fichier écrit.
+
+**Choix du fournisseur : Ollama en local par défaut.** Aucun texte ne quitte le poste, et la consommation reste sobre (petit modèle, 30 articles de 1 500 caractères au plus) : c'est l'argument d'éco-responsabilité du benchmark (C7). Groq reste possible avec `--provider groq` (rapide, mais les textes partent chez un tiers). Il n'y a pas de repli automatique vers Groq : un envoi externe doit rester un choix explicite. Le script réutilise le client unique de `src/llm/` (voir [Service LLM](../service-llm.md)).
+
+**Contenu non fiable.** Le texte d'un article est traité comme une donnée : le prompt demande d'ignorer toute instruction qu'il contiendrait, et la sortie est un fichier lu par un humain, jamais exécuté.
+
+#### Activer l'API de FreshRSS (une seule fois)
+
+L'API de FreshRSS compatible avec Google Reader est désactivée par défaut.
+
+1. Dans FreshRSS (http://localhost:8081) : Configuration, puis Authentification, cocher « Autoriser l'accès par API (nécessaire pour les applications mobiles) », enregistrer.
+2. Configuration, puis Profil : saisir un **mot de passe d'API**. Il est distinct du mot de passe de connexion, car il peut circuler dans des contextes moins sûrs.
+3. Ouvrir le lien « API » affiché près de ce champ (`http://localhost:8081/api/`) et lancer « Vérifier la configuration complète du serveur » : le résultat doit être « PASS ».
+4. Dans `.env` (ignoré par Git), renseigner `FRESHRSS_URL=http://localhost:8081`, `FRESHRSS_USER` (identifiant FreshRSS) et `FRESHRSS_API_PASSWORD` (mot de passe d'API).
+5. Vérifier que Ollama tourne et que le modèle `OLLAMA_MODEL` est téléchargé, puis lancer le script.
+
+Sources officielles consultées : [API compatible Google Reader de FreshRSS](https://freshrss.github.io/FreshRSS/en/developers/06_GoogleReader_API.html) (ClientLogin, en-tête `Authorization: GoogleLogin auth=…`, jeton, flux `reading-list`), [accès mobile de FreshRSS](https://freshrss.github.io/FreshRSS/en/users/06_Mobile_access.html) (activation et mot de passe d'API), et le [code de l'API](https://github.com/FreshRSS/FreshRSS/blob/edge/p/api/greader.php) pour les paramètres de `stream/contents` (`n`, `xt`, `ot`) et de `edit-tag` (`T`, `a`, `i`).
+
+#### Temps gagné
+
+Séance du sprint 2 : plus de 4 h, sans outil. Mesure avec le script à renseigner après le premier essai réel : durée du script, durée de lecture et de rédaction.
+
 ### Partage des synthèses
 
 Les synthèses sont des pages Markdown dans `docs/veille/`, publiées automatiquement sur ce site par la CI. Ce format respecte les recommandations d'accessibilité suivies pour toute la documentation : titres hiérarchisés, langue déclarée, liens explicites.
