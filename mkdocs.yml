@@ -69,6 +69,7 @@ nav:
       - Avis de sécurité du CERT-FR (API JSON): donnees/certfr.md
       - Problèmes connus de Windows (scraping): donnees/windows-known-issues.md
       - Agrégation des sources en un jeu unique: donnees/agregation.md
+      - Modèle de données (Merise): donnees/modele-donnees.md
       - Générateur de tickets synthétiques: generateur.md
   - Documentation: documentation.md
   - Intégration continue: ci.md
