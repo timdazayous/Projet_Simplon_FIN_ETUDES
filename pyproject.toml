@@ -38,7 +38,7 @@ translate = [
     "sentencepiece>=0.2",
 ]
 
-# Reconnaissance des noms de personnes (Issue #59) : spaCy + modèle français (15 Mo, LGPL-LR), absent de la CI de base.
+# Reconnaissance des noms de personnes (Issue #59) : spaCy + modèle français (15 Mo, LGPL-LR). Installé par la CI (uv sync --group ner).
 ner = [
     "spacy>=3.8,<3.9",
     "fr-core-news-sm",
