@@ -37,7 +37,7 @@ Le job `valider-compose-glpi` exécute `docker compose -f infra/glpi/docker-comp
 
 Le job `spark-tests` exécute les 11 tests Spark (`tests/test_bigdata_spark.py` : requêtes Spark SQL et extraction, compétences C1 et C2) :
 
-1. **`actions/setup-java@v4`** : Java 21, distribution `temurin`, comme l'image `spark:4.1.1-java21-python3` de la stack locale.
+1. **`actions/setup-java@v5`** : Java 21, distribution `temurin`, comme l'image `spark:4.1.1-java21-python3` de la stack locale.
 2. **`uv sync --locked --group bigdata`** : installe `pyspark==4.1.1` (version épinglée, identique à l'image) et ses dépendances. Le groupe `bigdata` est installé seul, sans `ner` : le job reste léger.
 3. **`uv run pytest tests/test_bigdata_spark.py -o addopts= -rs -v`** : `-o addopts=` retire la couverture (inutile ici), `-v` liste chaque test et `-rs` affiche la raison de tout test sauté. Le journal doit se terminer par `11 passed` et ne contenir aucune ligne `SKIPPED`.
 
