@@ -52,3 +52,6 @@ site/
 
 # Captures d'écran et vidéos de présentation (peuvent montrer des onglets personnels)
 media/
+
+# Brouillons de veille générés par IA (hors dépôt, Issue #55)
+data/veille/
