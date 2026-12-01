@@ -71,6 +71,8 @@ nav:
       - Agrégation des sources en un jeu unique: donnees/agregation.md
       - Modèle de données (Merise): donnees/modele-donnees.md
       - Générateur de tickets synthétiques: generateur.md
+  - RGPD:
+      - Registre des traitements et procédures de tri: rgpd/registre-traitements.md
   - Documentation: documentation.md
   - Intégration continue: ci.md
   - Décisions:

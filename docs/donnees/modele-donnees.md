@@ -10,6 +10,8 @@ La page suit les trois niveaux de Merise :
 
 **État** : MCD, MLD et choix du MPD rédigés le 1ᵉʳ décembre 2026. Script SQL, rôles, chargement de la taxonomie et purge réalisés le 1ᵉʳ décembre 2026 (Issue #76) : voir la section [Installation et exploitation](#installation-et-exploitation). L'import des données agrégées reste à faire.
 
+Le [registre des traitements et les procédures de tri RGPD](../rgpd/registre-traitements.md) s'appuient sur les traitements notés ici.
+
 ## Conventions de lecture
 
 - **Entité** (rectangle) : un objet du métier, avec ses attributs. L'**identifiant** est souligné et cité en premier.
