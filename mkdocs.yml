@@ -73,6 +73,8 @@ nav:
       - Générateur de tickets synthétiques: generateur.md
   - RGPD:
       - Registre des traitements et procédures de tri: rgpd/registre-traitements.md
+  - API de données:
+      - Socle, comptes et authentification: api/index.md
   - Documentation: documentation.md
   - Intégration continue: ci.md
   - Décisions:

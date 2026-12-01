@@ -53,13 +53,13 @@ Cette page est le **registre des traitements** de données personnelles (article
 |---|---|
 | Finalité | Authentifier les techniciens, responsables et administrateurs ; garder la trace des décisions (exception traitée, revue de priorité, correction) pour la sécurité, l'audit et le ré-entraînement |
 | Base légale (hypothèse) | Intérêt légitime du MSP à sécuriser l'accès à l'outil et à tracer les décisions (article 6, 1, f). Argument : sans compte nominatif, pas de traçabilité |
-| Personnes concernées | Techniciens, responsables, administrateurs du MSP |
-| Catégories de données | Courriel professionnel, nom affiché, mot de passe haché, rôle, état actif, date de désactivation, dernière connexion ; décisions (date, action, commentaire masqué) |
-| Source | Création du compte par un administrateur |
-| Destinataires | Administrateurs. Les décisions servent à l'entraînement (T3) sans l'identité de leur auteur |
+| Personnes concernées | Techniciens, responsables, administrateurs du MSP ; **contacts des entreprises clientes** qui ont un compte « client » (Issue #86) |
+| Catégories de données | Courriel professionnel, nom affiché, mot de passe haché, rôle, entreprise (comptes client), état actif, date de désactivation, dernière connexion ; décisions (date, action, commentaire masqué) ; **jetons de rafraîchissement** (empreinte de l'identifiant, dates, famille de session) ; **journal des accès aux identités** (utilisateur, demandeur lu, date : jamais la valeur lue) |
+| Source | Création du compte par un administrateur (`scripts/create_user.py`), jamais d'inscription publique |
+| Destinataires | Administrateurs. Les décisions servent à l'entraînement (T3) sans l'identité de leur auteur. Un compte « client » ne voit que les tickets de son entreprise |
 | Transfert hors UE | Aucun |
-| Durée de conservation | Compte actif : tant que la personne travaille au MSP. Après le départ : désactivé le jour du départ, puis **anonymisé un an plus tard** (« Utilisateur supprimé n° X », mot de passe vidé). Les décisions restent rattachées au compte anonyme |
-| Mesures de sécurité | Mot de passe haché (Argon2id ou bcrypt), jamais réversible ; haché masqué pour le rôle en lecture seule ; commentaires de décision masqués ; accès par rôle |
+| Durée de conservation | Compte actif : tant que la personne travaille au MSP. Après le départ : désactivé le jour du départ, puis **anonymisé un an plus tard** (« Utilisateur supprimé n° X », mot de passe vidé). Les décisions restent rattachées au compte anonyme. **Jetons de rafraîchissement** : supprimés 30 jours après leur expiration (7 jours de validité). **Journal des accès aux identités** : une ligne est supprimée 1 an après sa date (hypothèse : durée usuelle des journaux de sécurité, à valider) |
+| Mesures de sécurité | Mot de passe haché en Argon2id, jamais réversible ; haché et table des jetons masqués pour le rôle en lecture seule ; commentaires de décision masqués ; accès par rôle ; jetons signés (HS256), courts (15 minutes pour l'accès), rotation et détection de réutilisation ; jamais le jeton lui-même en base (empreinte SHA-256) ; limitation à 5 tentatives de connexion par minute et par adresse IP ; réponse identique pour un compte inconnu et un mauvais mot de passe ; ni mot de passe, ni jeton, ni courriel dans les journaux (testé) |
 
 ## T3 Entraînement et évaluation du classifieur
 
@@ -111,7 +111,7 @@ Cette page est le **registre des traitements** de données personnelles (article
 |---|---|
 | Finalité | Suivre la disponibilité, les erreurs et les performances du service, détecter les dérives du modèle, alerter |
 | Base légale (hypothèse) | Intérêt légitime du MSP à garantir la sécurité et le bon fonctionnement du service (article 6, 1, f) |
-| Personnes concernées | Aucune n'est visée. Des données personnelles indirectes sont possibles (identifiant de compte, adresse IP de connexion) |
+| Personnes concernées | Aucune n'est visée. Des données personnelles indirectes sont possibles (identifiant de compte, adresse IP de connexion : l'API journalise l'adresse IP d'un échec de connexion, pour repérer une attaque, sans courriel ni mot de passe) |
 | Catégories de données | Métadonnées : fournisseur, modèle, latence, tokens, code d'erreur, numéro de tentative, compteurs. **Jamais** : contenu de ticket, prompt, réponse du LLM, clé d'API, message d'erreur du fournisseur |
 | Source | Journaux de l'application et du service LLM, métriques Prometheus |
 | Destinataires | Développeur, administrateurs (Grafana, Loki) |
@@ -159,9 +159,11 @@ Un « tri » désigne ici toute règle qui limite, supprime ou masque des donné
 | Courriels et téléphones dans le texte libre | Remplacés par une balise à l'import | À chaque import | `src/data/pseudonymize.py` | Mêmes tests |
 | Noms de personnes dans le texte libre | Masqués : noms connus de la source, règles de mise en page, liste de prénoms, modèle spaCy, propagation | À chaque import | `src/data/name_masking.py` | Mesures de [Masquage des noms](../donnees/masquage-noms.md) |
 | Identifiants de personnes | Remplacés par un HMAC à clé | À chaque import | `src/data/pseudonymize.py` | Tests de stabilité et d'absence de collision |
+| Jetons de rafraîchissement expirés | Supprimés 30 jours après leur expiration | Mensuelle | Même script, règle `jetons_supprimes` | Rapport de la purge ; tests |
+| Journal des accès aux identités | Lignes de plus d'un an supprimées | Mensuelle | Même script, règle `acces_identite_supprimes` | Rapport de la purge ; tests |
 | Contenu de ticket dans les journaux | Interdit | En continu | Conception du code de journalisation | Tests de l'extraction et du client LLM |
 
-Le script de purge accepte l'option `--dry-run` pour **compter sans rien modifier**. Son rapport ne contient que trois compteurs, jamais un contenu ni une identité. En pré-production, une tâche planifiée mensuelle lance la commande ; l'hébergeur n'est pas encore choisi. Le détail est dans le [modèle de données](../donnees/modele-donnees.md), section « Purge RGPD ».
+Le script de purge accepte l'option `--dry-run` pour **compter sans rien modifier**. Son rapport ne contient que cinq compteurs, jamais un contenu ni une identité. En pré-production, une tâche planifiée mensuelle lance la commande ; l'hébergeur n'est pas encore choisi. Le détail est dans le [modèle de données](../donnees/modele-donnees.md), section « Purge RGPD ».
 
 ### Procédures non automatisées
 

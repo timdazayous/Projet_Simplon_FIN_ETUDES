@@ -8,7 +8,7 @@ La page suit les trois niveaux de Merise :
 2. le **MLD** (modèle logique) le traduit en tables, clés primaires et clés étrangères ;
 3. le **MPD** (modèle physique) l'adapte à PostgreSQL : types, contraintes, index et droits.
 
-**État** : MCD, MLD et choix du MPD rédigés le 1ᵉʳ décembre 2026. Script SQL, rôles, chargement de la taxonomie et purge réalisés le 1ᵉʳ décembre 2026 (Issue #76) : voir la section [Installation et exploitation](#installation-et-exploitation). L'import des données agrégées est décrit dans [IMPORT.md](https://github.com/timdazayous/Projet_Simplon_FIN_ETUDES/blob/main/IMPORT.md), à la racine du dépôt (Issue #82).
+**État** : MCD, MLD et choix du MPD rédigés le 1ᵉʳ décembre 2026. Script SQL, rôles, chargement de la taxonomie et purge réalisés le 1ᵉʳ décembre 2026 (Issue #76) : voir la section [Installation et exploitation](#installation-et-exploitation). Comptes client, sessions et journal des accès aux identités ajoutés le 1ᵉʳ décembre 2026 par les migrations 003 et 004 (Issues #84 et #86, voir [Migrations](#migrations)). L'import des données agrégées est décrit dans [IMPORT.md](https://github.com/timdazayous/Projet_Simplon_FIN_ETUDES/blob/main/IMPORT.md), à la racine du dépôt (Issue #82).
 
 Le [registre des traitements et les procédures de tri RGPD](../rgpd/registre-traitements.md) s'appuient sur les traitements notés ici.
 
@@ -23,7 +23,7 @@ Le [registre des traitements et les procédures de tri RGPD](../rgpd/registre-tr
     - `[masqué]` : les noms, secrets et coordonnées sont remplacés par une balise (`[NAME]`, `[SECRET]`…) à l'import ;
     - sans mention : en clair, ce n'est pas une donnée personnelle (ou c'en est une, nécessaire et à accès restreint, voir l'entité Utilisateur).
 
-Le MCD est découpé en cinq schémas pour rester lisible. Une entité déjà détaillée n'est rappelée que par son nom dans les schémas suivants. Chaque schéma est suivi de sa description en texte, et toutes les associations sont reprises dans le [tableau des associations](#tableau-des-associations).
+Le MCD est découpé en six schémas pour rester lisible. Une entité déjà détaillée n'est rappelée que par son nom dans les schémas suivants. Chaque schéma est suivi de sa description en texte, et toutes les associations sont reprises dans le [tableau des associations](#tableau-des-associations).
 
 ## Schéma 1 : le cœur (clients, demandeurs, tickets)
 
@@ -230,6 +230,38 @@ flowchart LR
 - Un **problème connu** de Windows affecte une ou plusieurs versions.
 - Un ticket cite des produits. L'attribut `version_citee` garde le texte cité (« 10 » pour « Windows 10 »), vide s'il n'y a pas de version. Le rattachement aux versions se calcule à la lecture, car un même texte peut correspondre à plusieurs versions (voir [l'agrégation](agregation.md#rattachement-des-produits)).
 
+## Schéma 6 : comptes, sessions et accès aux identités
+
+Ce schéma ajoute les comptes **client** (comme le profil Self-Service de GLPI), les sessions de l'API et la traçabilité des lectures d'identités (Issue #86).
+
+```mermaid
+flowchart LR
+    accTitle: MCD, schéma 6, comptes, sessions et accès aux identités
+    accDescr: Client, utilisateur, demandeur, jeton de rafraîchissement et accès à une identité, reliés par les associations 31 à 34. Description complète dans le texte qui suit le schéma.
+
+    CLIENT["<b>CLIENT</b><br/>(voir schéma 1)"]
+    DEMANDEUR["<b>DEMANDEUR</b><br/>(voir schéma 1)"]
+    UTILISATEUR["<b>UTILISATEUR</b><br/>(voir schéma 2)<br/>role : client, technicien,<br/>responsable, administrateur"]
+    JETON["<b>JETON DE RAFRAÎCHISSEMENT</b><br/><u>id_jeton</u><br/>jti_hache<br/>id_famille<br/>date_emission<br/>date_expiration<br/>date_utilisation<br/>date_revocation"]
+    ACCES["<b>ACCÈS À UNE IDENTITÉ</b><br/><u>id_acces</u><br/>date"]
+
+    A31(["31. est le compte de"])
+    A32(["32. ouvre"])
+    A33(["33. effectue"])
+    A34(["34. porte sur"])
+
+    CLIENT ---|"0,n"| A31 ---|"0,1"| UTILISATEUR
+    UTILISATEUR ---|"0,n"| A32 ---|"1,1"| JETON
+    UTILISATEUR ---|"0,n"| A33 ---|"1,1"| ACCES
+    DEMANDEUR ---|"0,n"| A34 ---|"1,1"| ACCES
+```
+
+**Description du schéma 6.**
+
+- Un client (une entreprise) peut avoir zéro, un ou plusieurs **comptes** d'utilisateurs de rôle « client » ; un compte « client » appartient à une seule entreprise et ne voit que ses tickets. Les comptes du MSP (technicien, responsable, administrateur) n'ont **pas** d'entreprise : c'est une règle de gestion, appliquée par une contrainte.
+- Un utilisateur ouvre des **jetons de rafraîchissement**, un par rafraîchissement. Les jetons d'une même session forment une **famille** (`id_famille`). Seule l'empreinte de l'identifiant du jeton est gardée, jamais le jeton.
+- Chaque lecture d'une identité déchiffrée est un **accès** : qui (association 33), quelle identité (association 34), quand. La valeur lue n'est jamais enregistrée.
+
 ## Tableau des associations
 
 | N° | Association | Cardinalités | Attribut porté |
@@ -264,6 +296,10 @@ flowchart LR
 | 28 | Décision — retient — Catégorie, Type, Priorité (trois associations) | (0,1) / (0,n) | |
 | 29 | Avis de sécurité — cite — CVE | (1,n) / (0,n) | |
 | 30 | Version de produit — appartient à — Produit | (1,1) / (1,n) | |
+| 31 | Client — est le compte de — Utilisateur | (0,n) / (0,1) | |
+| 32 | Utilisateur — ouvre — Jeton de rafraîchissement | (0,n) / (1,1) | |
+| 33 | Utilisateur — effectue — Accès à une identité | (0,n) / (1,1) | |
+| 34 | Demandeur — fait l'objet de — Accès à une identité | (0,n) / (1,1) | |
 
 ## Règles de gestion
 
@@ -280,6 +316,11 @@ Ces règles ne se lisent pas toutes sur les schémas. Elles seront appliquées p
 | L'échéance d'un ticket est calculée à l'ouverture (date + délai du SLA) puis **figée** : un changement de contrat ne modifie pas ce qui a été promis | Traitement d'import |
 | Les règles de routage ont un ordre unique | Contrainte `UNIQUE` |
 | Les tables de taxonomie et de routage sont remplies depuis `config/taxonomy.yaml`, dans un seul sens. On ne les modifie jamais à la main | Script de chargement |
+| Un ticket importé n'existe qu'une fois : la référence d'origine est unique. Plusieurs tickets sans référence (saisis dans l'application) restent permis | Contrainte `UNIQUE` (migration 003, Issue #84) |
+| Un compte « client » a une entreprise ; les autres rôles n'en ont pas. Une équipe n'est permise qu'à un technicien | Deux contraintes `CHECK` (migration 004) |
+| Un jeton de rafraîchissement ne sert qu'une fois. Un jeton déjà utilisé qui revient prouve une fuite : toute la session est révoquée | API, `src/api/sessions.py` |
+| Un jeton de rafraîchissement est supprimé **30 jours après son expiration** | Script de purge mensuel |
+| Chaque lecture d'une identité déchiffrée est journalisée (qui, quel demandeur, quand), jamais la valeur lue. Une ligne du journal est supprimée **1 an** après sa date | API (Issue #87) et script de purge mensuel |
 
 ## Choix de modélisation et alternatives écartées
 
@@ -293,7 +334,11 @@ Ces règles ne se lisent pas toutes sur les schémas. Elles seront appliquées p
 | Un demandeur appartient à un seul client | Cas réel le plus courant, modèle plus simple | Demandeur partagé entre clients |
 | Une seule entité Décision, avec contrainte de partition | Attributs communs écrits une fois | Deux entités (décision d'exception et de priorité) : attributs en double |
 | La décision retient les étiquettes choisies | Historique complet des corrections pour le ré-entraînement | Seulement les étiquettes actuelles du ticket : corrections successives perdues |
-| Rôle de l'utilisateur en attribut | Trois rôles fixes, pas de droits fins | Entité Rôle : inutile tant qu'il n'y a pas de droits par rôle |
+| Rôle de l'utilisateur en attribut | Quatre rôles fixes (client, technicien, responsable, administrateur), pas de droits fins | Entité Rôle : inutile tant qu'il n'y a pas de droits par rôle |
+| Comptes client dans la table `utilisateur`, avec une entreprise obligatoire pour ce rôle | Une seule table de comptes, une seule authentification ; la contrainte `CHECK` garantit l'entreprise | Table séparée pour les clients : deux mécanismes de connexion à maintenir |
+| Jetons de rafraîchissement en base, par famille | Survivent à un redémarrage, partagés entre plusieurs processus ; détection de réutilisation (atelier 4 du TP) | État en mémoire de l'API : perdu à chaque redémarrage ; Redis : un service de plus pour un usage minime |
+| Seule l'empreinte SHA-256 du jeton est stockée | Une fuite de la base ne donne aucun jeton utilisable | Jeton en clair : toute lecture de la table permettrait de se connecter |
+| Journal des accès aux identités dans une table à part | Distinct des journaux techniques, lisible et purgeable sans toucher au reste | Journal de fichiers : difficile à interroger et à purger |
 | Compte désactivé puis anonymisé | Garde l'auteur de chaque décision | Suppression du compte : casse la traçabilité |
 | Version de produit en entité | Croiser les équipements avec les dates de fin de support | Version en texte libre : comparaison fragile |
 | Règles de routage en base, chargées depuis le YAML | Réaliste (GLPI les range dans `glpi_rules`, `glpi_rulecriterias`, `glpi_ruleactions`) sans deux sources de vérité | YAML seul : moins réaliste ; base seule : il faudrait un écran d'administration |
@@ -322,7 +367,7 @@ Ces règles ne se lisent pas toutes sur les schémas. Elles seront appliquées p
 | Un ticket qui cite deux versions d'un même produit (association 23) | `ticket_produit` a un numéro technique et une contrainte `UNIQUE NULLS NOT DISTINCT (id_ticket, code_produit, version_citee)` | Deux citations sans version sont des doublons ; la syntaxe existe depuis PostgreSQL 15 |
 | Contenu original des messages (attribut de l'événement) | Table à part `evenement_original`, clé primaire = clé étrangère vers `evenement` | Droits PostgreSQL donnés par table, purge par simple `DELETE`, données personnelles séparées. Choix d'implémentation : le MCD ne change pas |
 
-Le MLD compte **31 tables** : 22 entités (dont l'identité), la table `evenement_original` et 8 tables de liaison (`sla`, `regle_categorie`, `regle_type`, `regle_priorite`, `avis_version`, `avis_cve`, `probleme_version`, `ticket_produit`).
+Le MLD compte **33 tables** : 24 entités (dont l'identité), la table `evenement_original` et 8 tables de liaison (`sla`, `regle_categorie`, `regle_type`, `regle_priorite`, `avis_version`, `avis_cve`, `probleme_version`, `ticket_produit`). La base en contient une de plus, `migration_jouee`, **purement technique** (liste des migrations déjà jouées, voir [Migrations](#migrations)) : elle n'appartient pas au modèle métier. Total en base : **34 tables**.
 
 Les schémas suivants utilisent la notation « pattes de corbeau » : `||` = exactement un, `|o` = zéro ou un, `|{` = un ou plusieurs, `o{` = zéro ou plusieurs. `PK` = clé primaire, `FK` = clé étrangère, `UK` = valeur unique. Une table déjà détaillée n'est rappelée que par son nom.
 
@@ -643,6 +688,44 @@ erDiagram
 
 **Description.** `version_produit` pointe vers son produit (unique par couple produit et version). Les avis, les CVE et les problèmes connus sont reliés aux versions par des tables de liaison. `ticket_produit` garde les produits cités par chaque ticket, avec le texte de la version citée.
 
+### MLD, partie 5 : comptes, sessions et accès aux identités
+
+```mermaid
+erDiagram
+    accTitle: MLD, partie 5, comptes, sessions et accès aux identités
+    accDescr: Tables utilisateur (complétée), jeton_rafraichissement et journal_acces_identite, avec leurs clés. Description dans le texte qui suit.
+
+    utilisateur {
+        BIGINT id_utilisateur PK
+        TEXT role "client, technicien, responsable, administrateur"
+        BIGINT id_client FK "obligatoire pour client, interdit sinon"
+        TEXT code_equipe FK "technicien seulement"
+    }
+    jeton_rafraichissement {
+        BIGINT id_jeton PK
+        TEXT jti_hache UK "SHA-256 de l'identifiant du jeton"
+        UUID id_famille "une famille par session"
+        TIMESTAMPTZ date_emission
+        TIMESTAMPTZ date_expiration
+        TIMESTAMPTZ date_utilisation "facultatif"
+        TIMESTAMPTZ date_revocation "facultatif"
+        BIGINT id_utilisateur FK
+    }
+    journal_acces_identite {
+        BIGINT id_acces PK
+        TIMESTAMPTZ date
+        BIGINT id_utilisateur FK
+        BIGINT id_demandeur FK
+    }
+
+    client |o--o{ utilisateur : "est le compte de"
+    utilisateur ||--o{ jeton_rafraichissement : ouvre
+    utilisateur ||--o{ journal_acces_identite : effectue
+    demandeur ||--o{ journal_acces_identite : "fait l'objet de"
+```
+
+**Description.** `utilisateur` reçoit une clé étrangère facultative `id_client`, liée au rôle par la contrainte `utilisateur_client_selon_role` : `(role = 'client') = (id_client IS NOT NULL)`. La contrainte `utilisateur_equipe_technicien` réserve `code_equipe` aux techniciens. `jeton_rafraichissement` et `journal_acces_identite` pointent vers l'utilisateur ; le journal pointe aussi vers le demandeur lu (sans clé étrangère vers l'identité, qui peut être purgée).
+
 ## MPD : choix pour PostgreSQL
 
 | Sujet | Choix | Raison | Alternative écartée |
@@ -657,7 +740,8 @@ erDiagram
 | Index | Sur chaque clé étrangère, plus `ticket (statut, date_ouverture)` et un index partiel sur `evenement (cle_correlation)` quand elle est remplie | PostgreSQL n'indexe **pas** les clés étrangères tout seul : sans index, jointures et contrôles de suppression sont lents | Tout indexer : ralentit les écritures |
 | Suppressions | `ON DELETE CASCADE` seulement vers `identite_demandeur` et `evenement_original` ; `RESTRICT` ailleurs | On ne supprime jamais un ticket par accident en supprimant un client | `CASCADE` partout : pertes en chaîne |
 | Rôles | `triage_owner` (crée les tables), `triage_app` (lecture et écriture), `triage_readonly` (lecture **sans** `identite_demandeur` ni `evenement_original`) | Moindre privilège ; les données personnelles restent hors de portée du rôle de lecture | Un seul compte : une fuite donne tout |
-| Script | `sql/schema/001_init.sql`, numéroté, versionné, rejoué dans un conteneur neuf | Lisible par le jury, se défend ligne par ligne | Alembic : un outil de plus ; à reconsidérer avec l'API |
+| Scripts et migrations | `sql/schema/NNN_*.sql`, numérotés, versionnés, joués **une seule fois** par `scripts/init_database.py` (suivi dans `migration_jouee`) | Lisible par le jury, se défend ligne par ligne, même résultat sur une base neuve et sur une base existante | Alembic : un outil de plus, avec des fichiers Python générés ; reconsidéré avec l'API, écarté parce que SQLAlchemy ne crée pas le schéma (voir ci-dessous) |
+| Accès depuis l'API | SQLAlchemy 2.0 (ORM) : les classes **décrivent** les tables existantes, jamais `create_all` ; un test compare les classes et la base | Une seule source de vérité pour le schéma (le SQL), requêtes lisibles et paramétrées | SQL écrit à la main dans l'API : plus long et plus sujet aux erreurs ; ORM qui crée le schéma : deux sources de vérité à synchroniser |
 | pgvector | **Non installé** | La recherche de cas similaires a été écartée le 23 octobre 2026 ; le référentiel n'exige pas de base vectorielle. Piste d'évolution : une table d'embeddings s'ajouterait sans toucher au reste | Installer pgvector avec une table vide : sans usage dans le projet |
 
 ## Installation et exploitation
@@ -688,12 +772,47 @@ uv run python scripts/load_taxonomy.py
 ```
 
 1. La première démarre PostgreSQL 18.6 (image officielle épinglée, port `127.0.0.1:5433`, volume nommé, plafond de 512 Mo, contrôle de santé `pg_isready`).
-2. `init_database.py` joue, dans l'ordre, `sql/schema/000_roles.sql` (création des trois rôles), la pose des mots de passe depuis `.env`, `001_init.sql` (les 31 tables) puis `002_grants.sql` (les droits). Il est **rejouable** : un schéma déjà présent n'est pas recréé, seuls les mots de passe et les droits sont remis à l'état voulu. Sur un conteneur neuf, la création prend moins d'une seconde.
+2. `init_database.py` joue, dans l'ordre, `sql/schema/000_roles.sql` (création des trois rôles), la pose des mots de passe depuis `.env`, les **migrations** pas encore jouées (`001_init.sql`, `003_...`, `004_...`) puis `002_grants.sql` (les droits). Il est **rejouable** : une migration déjà jouée n'est pas rejouée, seuls les mots de passe et les droits sont remis à l'état voulu. Sur un conteneur neuf, la création prend moins d'une seconde. Voir [Migrations](#migrations).
 3. `load_taxonomy.py` remplit les référentiels depuis `config/taxonomy.yaml` (catégories, types, priorités, équipes, règles de routage et leurs conditions) et depuis `config/contracts.yaml` (niveaux de contrat et SLA). Le sens est unique, du YAML vers la base. Il est **idempotent** : relancé sans changement du YAML, il ne modifie aucune ligne (le rapport affiche 0). Une règle de routage sans condition est la règle par défaut.
 
 4. L'import des données agrégées (étape 4, après la base et la taxonomie) est décrit dans [IMPORT.md](https://github.com/timdazayous/Projet_Simplon_FIN_ETUDES/blob/main/IMPORT.md) : `uv run python scripts/import_aggregated.py`. Il demande en plus la variable `DB_ENCRYPTION_KEY` (clé AES-256 des identités chiffrées).
 
 Pour repartir de zéro : `docker compose --env-file .env -f infra/postgres/docker-compose.yml down -v` (le `-v` supprime le volume, donc toutes les données).
+
+### Migrations
+
+Une **migration** est un fichier SQL numéroté de `sql/schema/` qui fait évoluer le schéma. `init_database.py` les joue dans l'ordre, **chacune une seule fois**, et inscrit son nom dans la table `migration_jouee` (nom du fichier, date). Chaque migration et son inscription forment une seule transaction : une erreur n'en laisse aucune trace, et la migration sera rejouée après correction.
+
+| Fichier | Rôle |
+|---|---|
+| `000_roles.sql` | Rôles (rejoué à chaque exécution, sans effet s'ils existent) |
+| `001_init.sql` | Schéma initial (31 tables) |
+| `002_grants.sql` | Droits des rôles : **rejoué à chaque exécution**, après les migrations, pour que toute nouvelle table reçoive ses droits |
+| `003_unique_reference_origine.sql` | Contrainte `UNIQUE (reference_origine)` sur `ticket` (Issue #84) |
+| `004_comptes_et_sessions.sql` | Rôle `client`, colonne `utilisateur.id_client`, tables `jeton_rafraichissement` et `journal_acces_identite` (Issue #86) |
+
+**Base existante (celle du poste, déjà remplie).** Elle a été créée avant le suivi des migrations : `migration_jouee` n'existe pas. `init_database.py` la crée, constate que la table `ticket` est déjà là, **inscrit `001_init.sql` comme jouée sans l'exécuter**, puis joue 003 et 004. Aucune donnée n'est touchée. Un test rejoue exactement ce scénario (base créée avec 001 et 002, tickets importés, puis migrations).
+
+**Avant la migration 003 : contrôle des doublons.** La migration refuse de s'appliquer si un doublon existe (message : le nombre de doublons, jamais une référence). Pour les voir avant, lancer à la main :
+
+```sql
+SELECT reference_origine, count(*) FROM ticket
+WHERE reference_origine IS NOT NULL
+GROUP BY reference_origine HAVING count(*) > 1;
+```
+
+Une ligne par référence en double ; aucun résultat = la migration passera. La contrainte permet plusieurs références vides (`NULL`), car un ticket saisi dans l'application n'a pas de référence d'origine.
+
+**Import et contrainte d'unicité.** L'import (IMPORT.md) lit déjà les références présentes avant d'insérer, puis insère avec `COPY`. Trois options ont été mesurées le 1ᵉʳ décembre 2026 sur 100 000 tickets (PostgreSQL 18.6 en conteneur, poste de développement, mesures indicatives) :
+
+| Option | Durée pour 100 000 lignes neuves | Remarque |
+|---|---|---|
+| `COPY` sans contrainte (avant la migration 003) | 1,9 s | Référence |
+| `COPY` avec la contrainte `UNIQUE` | 2,1 à 2,8 s | Environ 10 à 40 % de plus : il faut maintenir l'index d'unicité |
+| `COPY` dans une table temporaire, puis `INSERT ... ON CONFLICT (reference_origine) DO NOTHING` | 2,7 s (lot neuf), 0,5 s (lot déjà présent) | `COPY` ne sait pas faire `ON CONFLICT` : il faut une table temporaire et une copie de plus |
+| Lecture préalable des références (méthode actuelle) | 0,06 s pour 100 000 références | Quelques Mo de mémoire pour 383 000 références |
+
+**Choix : garder la lecture préalable**, et laisser la contrainte comme **filet de sécurité** (un second import lancé par erreur, ou une insertion à la main). Raisons : la lecture coûte moins de 0,1 s, l'import a de toute façon besoin de savoir quels tickets sont nouveaux pour lier leurs événements et produits, et `ON CONFLICT` obligerait à passer par une table temporaire sans rien simplifier. **Alternative écartée** : `ON CONFLICT DO NOTHING` seul, plus court à écrire mais plus lent sur un lot neuf et qui masque silencieusement les lignes ignorées au lieu de les compter.
 
 ### Les trois rôles
 
@@ -701,7 +820,7 @@ Pour repartir de zéro : `docker compose --env-file .env -f infra/postgres/docke
 |---|---|---|
 | `triage_owner` | Propriétaire de la base et des tables | Création du schéma seulement, jamais utilisé par l'application |
 | `triage_app` | Lecture et écriture sur toutes les tables | API, chargement de la taxonomie, purge |
-| `triage_readonly` | Lecture sur toutes les tables **sauf** `identite_demandeur` et `evenement_original` ; le haché des mots de passe (`utilisateur.mot_de_passe_hache`) est aussi masqué | Analyses, tableaux de bord |
+| `triage_readonly` | Lecture sur toutes les tables **sauf** `identite_demandeur`, `evenement_original` et `jeton_rafraichissement` ; le haché des mots de passe (`utilisateur.mot_de_passe_hache`) est aussi masqué | Analyses, tableaux de bord |
 
 Aucun « droit par défaut » n'est posé sur les futures tables : une nouvelle table ne doit jamais être lisible par erreur. Après chaque migration qui ajoute des tables, rejouer `002_grants.sql` (via `init_database.py`).
 
@@ -720,7 +839,7 @@ Le MLD note qu'une colonne est une liste fixe sans toujours donner ses valeurs. 
 | `prediction.mode` | `automatique` (confiance suffisante), `exception` (cas incertain soumis à un humain) |
 | `proposition_priorite.fournisseur` | `groq`, `ollama` |
 | `version_modele.statut` | `candidate`, `active`, `archivee` |
-| `utilisateur.role` | `technicien`, `responsable`, `administrateur` |
+| `utilisateur.role` | `client`, `technicien`, `responsable`, `administrateur` |
 | `decision.action` | `accepte`, `corrige`, `refuse` |
 
 ### Purge RGPD
@@ -732,28 +851,32 @@ Le MLD note qu'une colonne est une liste fixe sans toujours donner ses valeurs. 
 | Identité d'un demandeur : tous ses tickets sont clos et le plus récent date de plus de 3 ans (dernière date parmi ouverture, résolution et clôture) | `identite_demandeur` supprimée ; le demandeur, son pseudonyme et ses tickets restent. Un demandeur sans ticket n'est pas purgé |
 | Contenu original d'un message : ticket clos depuis plus de 3 ans | `evenement_original` supprimé ; le contenu masqué reste |
 | Compte utilisateur désactivé depuis plus d'un an (`date_desactivation`) | Nom et courriel remplacés par « Utilisateur supprimé n° X », mot de passe vidé ; les décisions restent rattachées |
+| Jeton de rafraîchissement expiré depuis plus de 30 jours | Ligne supprimée (`jetons_supprimes`) |
+| Ligne du journal des accès aux identités de plus d'un an | Ligne supprimée (`acces_identite_supprimes`) |
 
-Le rapport ne contient que trois compteurs (`identites_supprimees`, `contenus_originaux_supprimes`, `comptes_anonymises`), jamais de contenu ni d'identité. Exemple de rapport en simulation :
+Le rapport ne contient que cinq compteurs (`identites_supprimees`, `contenus_originaux_supprimes`, `comptes_anonymises`, `jetons_supprimes`, `acces_identite_supprimes`), jamais de contenu ni d'identité. Exemple de rapport en simulation :
 
 ```text
 Mode : simulation (--dry-run), rien n'est modifié
 identites_supprimees : 0
 contenus_originaux_supprimes : 0
 comptes_anonymises : 0
+jetons_supprimes : 0
+acces_identite_supprimes : 0
 ```
 
 Pour l'automatiser sur le serveur de pré-production : une tâche planifiée mensuelle (cron ou planificateur du système) qui lance la commande sans `--dry-run` ; le choix de l'hébergeur reste ouvert.
 
 ### Tests
 
-Les tests PostgreSQL sont dans `tests/test_database.py` (schéma, droits, purge) et `tests/test_import.py` (import, chiffrement). Les deux utilisent les fixtures de `tests/conftest.py`. Ils créent une base temporaire, la suppriment à la fin, et sont **sautés** sans serveur. Pour les lancer en local, il faut un **serveur de test jetable**, jamais le conteneur `triage-postgres` (port 5433) : les rôles `triage_*` sont communs à tout le serveur, et les tests changent leur mot de passe, ce qui casserait la connexion de l'application. Par exemple, sur le port 5544 :
+Les tests PostgreSQL sont dans `tests/test_database.py` (schéma, droits, purge), `tests/test_migrations.py` (migrations sur base neuve et sur base existante remplie, doublons, contraintes des comptes), `tests/test_import.py` (import, chiffrement), `tests/test_api_models.py` (classes ORM et tables) et `tests/test_api.py` (API). Ils utilisent les fixtures de `tests/conftest.py`. Ils créent une base temporaire, la suppriment à la fin, et sont **sautés** sans serveur. Pour les lancer en local, il faut un **serveur de test jetable**, jamais le conteneur `triage-postgres` (port 5433) : les rôles `triage_*` sont communs à tout le serveur, et les tests changent leur mot de passe, ce qui casserait la connexion de l'application. Par exemple, sur le port 5544 :
 
 ```text
 docker run -d --rm --name triage-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:5544:5432 postgres:18.6
-TEST_POSTGRES_HOST=127.0.0.1 TEST_POSTGRES_PORT=5544 TEST_POSTGRES_USER=postgres TEST_POSTGRES_PASSWORD=test uv run pytest tests/test_database.py tests/test_import.py -o addopts=
+TEST_POSTGRES_HOST=127.0.0.1 TEST_POSTGRES_PORT=5544 TEST_POSTGRES_USER=postgres TEST_POSTGRES_PASSWORD=test uv run pytest tests/test_database.py tests/test_migrations.py tests/test_import.py tests/test_api_models.py tests/test_api.py -o addopts=
 docker stop triage-pg-test
 ```
 
 Le mot de passe `test` n'est pas un secret : le conteneur n'écoute que sur la machine locale et disparaît à l'arrêt (`--rm`). Sous PowerShell, définir les variables avec `$env:TEST_POSTGRES_PORT = "5544"` (une par ligne) avant `uv run pytest`.
 
-Ils vérifient les 31 tables, un index sur chaque clé étrangère, la partition XT de `decision`, l'unicité de `proposition_priorite`, `NULLS NOT DISTINCT` de `ticket_produit`, `RESTRICT` à la suppression d'un client, `CASCADE` de l'identité et du contenu original, le refus de `triage_readonly` sur les deux tables personnelles, l'idempotence du chargement et la purge (lignes touchées, `--dry-run`, rapport sans donnée). En CI, le job `postgres-tests` utilise un conteneur de service `postgres:18.6`, le même tag que le Compose.
+Ils vérifient les 34 tables, un index sur chaque clé étrangère, la partition XT de `decision`, l'unicité de `proposition_priorite`, `NULLS NOT DISTINCT` de `ticket_produit`, `RESTRICT` à la suppression d'un client, `CASCADE` de l'identité et du contenu original, le refus de `triage_readonly` sur les deux tables personnelles, l'idempotence du chargement et la purge (lignes touchées, `--dry-run`, rapport sans donnée). En CI, le job `postgres-tests` utilise un conteneur de service `postgres:18.6`, le même tag que le Compose.
