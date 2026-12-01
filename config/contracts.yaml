@@ -1,0 +1,18 @@
+# Niveaux de contrat et SLA fictifs, chargés en base par scripts/load_taxonomy.py (Issue #76).
+# Les trois niveaux et leurs proportions viennent de src/data/history.py (historique big data).
+# Les valeurs ci-dessous (plages de couverture et délais de résolution garantis, en heures) sont
+# FICTIVES, proposées pour la démonstration ; les priorités doivent exister dans taxonomy.yaml.
+
+contracts:
+  essential:
+    label: Essentiel
+    coverage: Jours ouvrés, 8 h à 18 h
+    sla_hours: {P1: 8, P2: 24, P3: 72, P4: 120}
+  standard:
+    label: Standard
+    coverage: Jours ouvrés, 7 h à 20 h
+    sla_hours: {P1: 4, P2: 12, P3: 48, P4: 96}
+  premium:
+    label: Premium
+    coverage: 24 h sur 24, 7 jours sur 7
+    sla_hours: {P1: 1, P2: 4, P3: 24, P4: 72}
