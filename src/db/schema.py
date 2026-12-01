@@ -1,10 +1,10 @@
 """Création des rôles et du schéma PostgreSQL à partir des scripts de ``sql/schema/``.
 
 Ordre : ``000_roles.sql`` (administrateur) puis les mots de passe, les **migrations**
-(``001_init.sql``, ``003_...``, ``004_...``, sous le rôle ``triage_owner``, propriétaire des
-tables), enfin ``002_grants.sql`` (les droits), rejoué à chaque exécution. Chaque migration n'est
-jouée qu'une fois : la table ``migration_jouee`` garde la liste de celles déjà appliquées. Les
-mots de passe ne sont jamais dans le SQL versionné : ils sont posés ici, à partir de
+(``001_init.sql``, ``003_...``, ``004_...``, ``005_...``, sous le rôle ``triage_owner``,
+propriétaire des tables), enfin ``002_grants.sql`` (les droits), rejoué à chaque exécution.
+Chaque migration n'est jouée qu'une fois : la table ``migration_jouee`` garde la liste de celles
+déjà appliquées. Les mots de passe ne sont jamais dans le SQL versionné : ils sont posés ici, à partir de
 l'environnement.
 """
 

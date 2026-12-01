@@ -216,6 +216,13 @@ def test_required_indexes_exist(cur):
     definitions = " ".join(row[0] for row in cur.fetchall())
     assert "ON public.ticket USING btree (statut, date_ouverture)" in definitions
     assert "(cle_correlation) WHERE (cle_correlation IS NOT NULL)" in definitions
+    # Migration 005 : tri de la liste des tickets (global et par entreprise)
+    assert "ON public.ticket USING btree (date_ouverture DESC, id_ticket DESC)" in definitions
+    assert (
+        "ON public.ticket USING btree (id_client, date_ouverture DESC, id_ticket DESC)"
+        in definitions
+    )
+    assert "idx_ticket_client " not in definitions  # remplacé par l'index composite
 
 
 def test_init_is_replayable(database):
@@ -689,3 +696,25 @@ def test_purge_removes_old_refresh_tokens_and_access_log(app, cur):
     assert [row[0] for row in cur.fetchall()] == ["recent", "valide"]
     cur.execute("SELECT count(*) FROM journal_acces_identite")
     assert cur.fetchone()[0] == 1
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "INSERT INTO categorie (code, libelle) VALUES ('x', 'y')",
+        "UPDATE categorie SET libelle = 'y'",
+        "DELETE FROM categorie",
+        "CREATE TABLE pirate (id INTEGER)",
+        "DROP TABLE categorie",
+        "TRUNCATE ticket",
+    ],
+)
+def test_readonly_cannot_write_or_change_the_schema(database, statement):
+    """Accès direct à la base (docs/api/acces-base.md) : le rôle de lecture ne modifie rien."""
+    readonly = _open(database, "triage_readonly")
+    readonly.autocommit = True
+    try:
+        with readonly.cursor() as cursor, pytest.raises(errors.InsufficientPrivilege):
+            cursor.execute(statement)
+    finally:
+        readonly.close()

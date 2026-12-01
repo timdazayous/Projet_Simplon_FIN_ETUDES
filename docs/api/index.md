@@ -1,6 +1,12 @@
 # API de données : socle, comptes et authentification
 
-Cette page décrit le **socle de l'API de données** (Issue #86, compétence C5 du bloc E1) : l'application FastAPI, l'accès à la base, les comptes, l'authentification par jetons JWT et le durcissement. Les endpoints de données (tickets, clients, référentiels, statistiques) viennent avec l'Issue #87 et s'appuient sur ce socle.
+Cette page décrit le **socle de l'API de données** (Issue #86, compétence C5 du bloc E1) : l'application FastAPI, l'accès à la base, les comptes, l'authentification par jetons JWT et le durcissement. Les endpoints de données (Issue #87) s'appuient sur ce socle et sont décrits dans trois pages :
+
+- [Spécifications de l'API de données](specifications.md) : chaque endpoint, ses filtres, ses rôles et ses codes de réponse ;
+- [Requêtes SQL et performances](requetes.md) : les requêtes, les index et les plans d'exécution mesurés ;
+- [Accès direct à la base](acces-base.md) : lire la base avec le rôle `triage_readonly`.
+
+La description OpenAPI complète est publiée avec le site : [openapi.json](openapi.json) (elle est aussi servie par l'API elle-même, sur `/docs`).
 
 **Périmètre décidé le 1ᵉʳ décembre 2026** : l'API est en **lecture seule** pour les données. Les écritures viendront avec le classifieur (bloc E3) et l'application (bloc E4). Aucune inscription publique : les comptes sont créés par un administrateur.
 
@@ -41,6 +47,7 @@ Toute la configuration passe par l'environnement (fichier `.env`, ignoré par Gi
 | `API_DOCS_ENABLED` | `false` en production : masque `/docs` et `/openapi.json` | `true` |
 | `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB` | Adresse de la base | `127.0.0.1`, `5433` |
 | `POSTGRES_APP_PASSWORD` | Mot de passe du rôle `triage_app`, avec lequel l'API se connecte (jamais le propriétaire ni le compte administrateur) | Aucune (obligatoire) |
+| `DB_ENCRYPTION_KEY` | Clé AES-256 (64 caractères hexadécimaux) qui déchiffre l'identité des demandeurs, **la même que pour l'import**. Facultative : sans elle, seule la route d'identité répond 503 | Aucune |
 
 En cas de valeur invalide, le message d'erreur **ne recopie pas la valeur** (une clé trop courte ne finit pas dans un journal).
 
@@ -59,7 +66,7 @@ Ces règles sont garanties **par la base** (contraintes `CHECK` de la migration 
 
 ### Dépendances réutilisables
 
-Le fichier `src/api/deps.py` fournit les trois briques que l'Issue #87 emploiera dans chaque route :
+Le fichier `src/api/deps.py` fournit les trois briques que chaque route de données emploie (Issue #87) :
 
 | Dépendance | Rôle |
 |---|---|
@@ -81,6 +88,8 @@ Les jetons de rafraîchissement vivent **en base** (table `jeton_rafraichissemen
 
 ## Les endpoints du socle
 
+Les 20 endpoints de données (tickets, clients, référentiels, statistiques, identité d'un demandeur) sont listés dans [les spécifications](specifications.md). Ceux du socle :
+
 | Méthode et chemin | Accès | Rôle | Réponses |
 |---|---|---|---|
 | `GET /api/v1/health` | Public | État de l'API et de la base, sans donnée | 200, 503 si la base est injoignable |
@@ -95,13 +104,13 @@ Les règles d'authentification sont décrites dans la description de l'API (`/do
 
 | Risque | Mesure dans le socle | Où le voir |
 |---|---|---|
-| **API1** autorisation au niveau de l'objet | Un compte client est limité à son entreprise par le filtre `restrict_to_client`, tiré du compte et non d'un paramètre | `src/api/deps.py`, test `test_client_scope_comes_from_the_account` |
+| **API1** autorisation au niveau de l'objet | Un compte client est limité à son entreprise par le filtre `restrict_to_client`, tiré du compte et non d'un paramètre. Un ticket, un client ou une statistique d'une autre entreprise répond **404**, identique à un objet absent | `src/api/deps.py`, tests `test_client_b_gets_404_on_a_ticket_of_company_a`, `test_client_b_gets_404_on_company_a`, `test_client_gets_404_for_statistics_of_another_company` |
 | **API2** authentification défaillante | Argon2id ; jeton signé avec liste d'algorithmes **fixée** (`alg: none` et HS512 refusés) ; jeton d'accès court ; rotation et détection de réutilisation ; compte désactivé refusé tout de suite ; même réponse et durée comparable pour un compte inconnu, un mauvais mot de passe et un compte désactivé (le haché « leurre » est vérifié quand le compte n'existe pas) | `src/api/security.py`, `src/api/sessions.py`, tests de refus |
-| **API3** exposition de propriétés | Les réponses sont décrites par des modèles : le haché du mot de passe n'en fait pas partie | `src/api/schemas.py` |
-| **API4** consommation de ressources | 5 tentatives par minute et par adresse IP sur `/auth/token` (`429` avec `Retry-After`) ; mot de passe de plus de 256 caractères refusé sans calcul Argon2 ; tailles de corps bornées | `test_login_rate_limit` |
-| **API5** autorisation au niveau de la fonction | `require_roles(...)` : un rôle insuffisant reçoit `403` | `test_required_role` |
+| **API3** exposition de propriétés | Les réponses sont décrites par des modèles qui **listent** les champs autorisés : ni haché, ni pseudonyme, ni valeur chiffrée, ni clé de corrélation n'en font partie (testé sur toutes les routes, pour chaque rôle) | `src/api/schemas.py`, `src/api/data_schemas.py`, test `test_no_response_contains_a_forbidden_field_or_value` |
+| **API4** consommation de ressources | 5 tentatives par minute et par adresse IP sur `/auth/token` (`429` avec `Retry-After`) ; mot de passe de plus de 256 caractères refusé sans calcul Argon2 ; tailles de corps bornées ; **listes paginées à 100 éléments au plus** (`page_size` > 100 refusé), page ≤ 10 000, **période des statistiques ≤ 1 100 jours**, regroupement par client coupé à 100 lignes | `test_login_rate_limit`, `test_a_page_never_exceeds_100_items`, `test_statistics_validate_period_and_grouping` |
+| **API5** autorisation au niveau de la fonction | `require_roles(...)` : un rôle insuffisant reçoit `403`. L'identité d'un demandeur est réservée aux rôles responsable et administrateur ; chaque lecture est inscrite dans `journal_acces_identite` | `test_required_role`, `test_other_roles_cannot_read_identities_and_leave_no_trace`, `test_manager_and_admin_read_identity_and_each_read_is_logged` |
 | **API8** mauvaise configuration | CORS limité à une origine ; en-têtes de sécurité (`X-Content-Type-Options`, `X-Frame-Options`, `Cache-Control: no-store`, CSP stricte hors `/docs`, HSTS) ; erreurs `422` sans recopier les valeurs reçues (un mot de passe ne revient pas) ; `/docs` désactivable | `src/api/main.py`, tests dédiés |
-| **API9** inventaire | Un préfixe de version, un OpenAPI généré, une page de documentation | Cette page |
+| **API9** inventaire | Un préfixe de version, un OpenAPI généré **et publié** avec la documentation (`docs/api/openapi.json`, à jour grâce à un test), des pages de spécification | Cette page, `tests/test_openapi_export.py` |
 
 **Journaux** : aucun mot de passe, jeton, courriel ni texte de ticket. Un échec de connexion écrit seulement l'adresse IP (pour repérer une attaque). SQLAlchemy est configuré avec `hide_parameters=True` : une requête en erreur n'affiche pas ses paramètres. Une réutilisation de jeton écrit l'identifiant de session et de compte, jamais le jeton.
 
@@ -124,10 +133,12 @@ Les règles d'authentification sont décrites dans la description de l'API (`/do
 - **Adresse IP derrière un proxy** : l'API lit l'adresse de l'appelant direct. Derrière un reverse proxy, cette adresse serait celle du proxy et la limite s'appliquerait à tout le monde ; il faudra lire l'en-tête `X-Forwarded-For` d'un proxy de confiance (point à traiter avec l'hébergeur, décision encore ouverte).
 - **HTTPS** : l'API ne chiffre pas elle-même le trafic. L'en-tête HSTS n'a d'effet que derrière HTTPS ; en local, le trafic reste sur la machine.
 - **Pas de verrouillage de compte** après des échecs répétés : la limite par IP freine le brute-force, mais un attaquant qui change d'adresse n'est pas bloqué. Une évolution possible, à peser contre le risque de bloquer un vrai utilisateur.
-- **Écritures** : aucune pour l'instant, donc pas de protection CSRF spécifique (les jetons sont dans l'en-tête, pas dans un cookie).
+- **Écritures** : aucune pour l'instant (toute méthode autre que `GET` répond 405), donc pas de protection CSRF spécifique (les jetons sont dans l'en-tête, pas dans un cookie).
+- **Clé de déchiffrement** : l'identité d'un demandeur exige `DB_ENCRYPTION_KEY` dans l'environnement de l'API ; sans elle, cette seule route répond 503. En pré-production, la clé suivra la même règle que les autres secrets (variables de l'hébergeur).
+- **Pas de limite de débit sur les routes de données** : seule la connexion est limitée par adresse IP. La pagination et les périodes bornées plafonnent le coût de chaque requête ; une limite par compte reste une évolution possible.
 
 ## Tests
 
-Les tests de l'API sont dans `tests/test_api.py` (tous les endpoints, refus compris), `tests/test_api_models.py` (classes ORM et tables) et `tests/test_migrations.py` (migrations). Ils ont besoin d'un serveur PostgreSQL de test jetable, comme décrit dans [le modèle de données](../donnees/modele-donnees.md#tests) ; en CI, le job `postgres-tests` les lance. Les clés, mots de passe et comptes de test sont créés en mémoire.
+Les tests de l'API sont dans `tests/test_api.py` (socle, refus compris), `tests/test_api_data.py` (endpoints de données : réponses sur un petit jeu fictif aux chiffres connus, filtres, pagination, refus pour chaque rôle non autorisé, 404 entre deux entreprises, identité journalisée, aucune donnée interdite dans les réponses), `tests/test_api_models.py` (classes ORM et tables), `tests/test_openapi_export.py` (le `openapi.json` publié est à jour) et `tests/test_migrations.py` (migrations). Ils ont besoin d'un serveur PostgreSQL de test jetable, comme décrit dans [le modèle de données](../donnees/modele-donnees.md#tests) ; en CI, le job `postgres-tests` les lance. Les clés, mots de passe et comptes de test sont créés en mémoire.
 
-Cas couverts : sans jeton, jeton expiré, jeton falsifié, mauvais algorithme (`none` et HS512), jeton de rafraîchissement utilisé comme jeton d'accès (et l'inverse), jeton de rafraîchissement réutilisé, déconnexion, compte désactivé, compte anonymisé, limitation de débit, CORS, en-têtes de sécurité, absence de mot de passe et de courriel dans les journaux et dans les erreurs `422`, rôle exigé, filtre client, configuration invalide.
+Cas couverts (socle) : sans jeton, jeton expiré, jeton falsifié, mauvais algorithme (`none` et HS512), jeton de rafraîchissement utilisé comme jeton d'accès (et l'inverse), jeton de rafraîchissement réutilisé, déconnexion, compte désactivé, compte anonymisé, limitation de débit, CORS, en-têtes de sécurité, absence de mot de passe et de courriel dans les journaux et dans les erreurs `422`, rôle exigé, filtre client, configuration invalide.

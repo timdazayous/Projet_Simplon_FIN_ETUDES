@@ -67,41 +67,48 @@ def volumes(
     db: DbDep,
     id_client: ClientFilter = None,
 ) -> VolumeResponse:
-    number = func.count().label("nombre")
+    # Principe commun : on COMPTE d'abord (sous-requête sur la seule table ticket), puis on joint
+    # les libellés aux quelques lignes obtenues. Joindre avant de compter ferait trier des
+    # centaines de milliers de lignes (mesures dans docs/api/requetes.md).
     if group_by == "mois":
         # Mois en UTC, pour que le résultat ne dépende pas du fuseau de la session
         key = func.to_char(func.timezone("UTC", Ticket.date_ouverture), "YYYY-MM")
-        statement = select(key.label("cle"), cast(None, Text).label("libelle"), number)
-        statement = statement.group_by(key).order_by(key)
     elif group_by == "categorie":
         key = func.coalesce(Ticket.code_categorie, "non_classe")
-        statement = (
-            select(key.label("cle"), Categorie.libelle.label("libelle"), number)
-            .outerjoin(Categorie, Categorie.code == Ticket.code_categorie)
-            .group_by(key, Categorie.libelle)
-            .order_by(key)
-        )
     elif group_by == "priorite":
         key = func.coalesce(Ticket.code_priorite, "non_classe")
-        statement = (
-            select(key.label("cle"), Priorite.libelle.label("libelle"), number)
-            .outerjoin(Priorite, Priorite.code == Ticket.code_priorite)
-            .group_by(key, Priorite.libelle, Priorite.rang)
-            .order_by(Priorite.rang.nulls_last(), key)
-        )
     else:
-        statement = (
-            select(
-                cast(Ticket.id_client, Text).label("cle"),
-                Client.raison_sociale.label("libelle"),
-                number,
-            )
-            .join(Client, Client.id_client == Ticket.id_client)
-            .group_by(Ticket.id_client, Client.raison_sociale)
-            .order_by(number.desc(), Ticket.id_client)
-            .limit(MAX_VOLUME_ROWS)
+        key = cast(Ticket.id_client, Text)
+    counted = scoped(
+        select(key.label("cle"), func.count().label("nombre")).group_by(key),
+        period,
+        scope,
+        id_client,
+    ).subquery()
+    label = None
+    if group_by == "categorie":
+        label = (Categorie, Categorie.code, Categorie.libelle, counted.c.cle)
+    elif group_by == "priorite":
+        label = (Priorite, Priorite.code, Priorite.libelle, counted.c.cle)
+    elif group_by == "client":
+        label = (Client, cast(Client.id_client, Text), Client.raison_sociale, counted.c.cle)
+    if label is None:
+        statement = select(counted.c.cle, cast(None, Text).label("libelle"), counted.c.nombre)
+        statement = statement.order_by(counted.c.cle)
+    else:
+        table, code, name, cle = label
+        statement = select(counted.c.cle, name.label("libelle"), counted.c.nombre).outerjoin(
+            table, code == cle
         )
-    statement = scoped(statement, period, scope, id_client)
+        if group_by == "priorite":
+            statement = statement.order_by(Priorite.rang.nulls_last(), counted.c.cle)
+        elif group_by == "client":
+            # Les plus gros volumes d'abord, coupés à 100 lignes (OWASP API4)
+            statement = statement.order_by(counted.c.nombre.desc(), counted.c.cle).limit(
+                MAX_VOLUME_ROWS
+            )
+        else:
+            statement = statement.order_by(counted.c.cle)
     items = [
         VolumeItem(cle=r.cle, libelle=r.libelle, nombre=r.nombre) for r in db.execute(statement)
     ]
@@ -133,32 +140,32 @@ def resolution_delays(
     id_client: ClientFilter = None,
 ) -> DelaiResponse:
     hours = func.avg(func.extract("epoch", Ticket.date_resolution - Ticket.date_ouverture)) / 3600
+    key = {"priorite": Ticket.code_priorite, "categorie": Ticket.code_categorie}.get(group_by)
     columns = [func.count().label("nombre"), hours.label("heures")]
+    inner = select(*columns).where(Ticket.date_resolution.is_not(None))
+    if key is not None:
+        inner = inner.add_columns(key.label("cle")).group_by(key)
+    counted = scoped(inner, period, scope, id_client).subquery()
+    cle = counted.c.cle if key is not None else cast(None, Text)
+    statement = select(
+        cle.label("cle"), cast(None, Text).label("libelle"), counted.c.nombre, counted.c.heures
+    )
     if group_by == "priorite":
         statement = (
-            select(Ticket.code_priorite.label("cle"), Priorite.libelle.label("libelle"), *columns)
-            .outerjoin(Priorite, Priorite.code == Ticket.code_priorite)
-            .group_by(Ticket.code_priorite, Priorite.libelle, Priorite.rang)
+            statement.add_columns(Priorite.libelle.label("name"))
+            .outerjoin(Priorite, Priorite.code == cle)
             .order_by(Priorite.rang.nulls_last())
         )
     elif group_by == "categorie":
         statement = (
-            select(Ticket.code_categorie.label("cle"), Categorie.libelle.label("libelle"), *columns)
-            .outerjoin(Categorie, Categorie.code == Ticket.code_categorie)
-            .group_by(Ticket.code_categorie, Categorie.libelle)
-            .order_by(Ticket.code_categorie)
+            statement.add_columns(Categorie.libelle.label("name"))
+            .outerjoin(Categorie, Categorie.code == cle)
+            .order_by(cle)
         )
-    else:
-        statement = select(
-            cast(None, Text).label("cle"), cast(None, Text).label("libelle"), *columns
-        )
-    statement = scoped(
-        statement.where(Ticket.date_resolution.is_not(None)), period, scope, id_client
-    )
     items = [
         DelaiItem(
             cle=r.cle,
-            libelle=r.libelle,
+            libelle=getattr(r, "name", None),
             nombre_tickets=r.nombre,
             delai_moyen_heures=None if r.heures is None else round(float(r.heures), 2),
         )
@@ -184,14 +191,19 @@ def sla_compliance(
     period: BoundedPeriodDep, scope: ScopeDep, db: DbDep, id_client: ClientFilter = None
 ) -> SlaResponse:
     kept = func.count().filter(Ticket.date_resolution <= Ticket.echeance)
-    statement = (
+    counted = scoped(
         select(Ticket.code_priorite.label("code"), func.count().label("nombre"), kept.label("ok"))
-        .outerjoin(Priorite, Priorite.code == Ticket.code_priorite)
         .where(Ticket.date_resolution.is_not(None), Ticket.echeance.is_not(None))
-        .group_by(Ticket.code_priorite, Priorite.rang)
+        .group_by(Ticket.code_priorite),
+        period,
+        scope,
+        id_client,
+    ).subquery()
+    statement = (
+        select(counted.c.code, counted.c.nombre, counted.c.ok)
+        .outerjoin(Priorite, Priorite.code == counted.c.code)
         .order_by(Priorite.rang.nulls_last())
     )
-    statement = scoped(statement, period, scope, id_client)
     items = [
         SlaItem(
             code_priorite=r.code,
