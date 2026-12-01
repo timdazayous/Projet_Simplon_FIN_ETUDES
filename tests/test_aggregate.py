@@ -142,6 +142,8 @@ def glpi_ticket(number: int, **fields) -> dict:
         "priority": "P3",
         "team": None,
         "label_origin": "glpi_input",
+        "client": "Maison Fictive",
+        "glpi_status": 1,
     }
     return {**base, **fields}
 
@@ -158,6 +160,7 @@ def synthetic_ticket(number: int, **fields) -> dict:
         "type": "service_request",
         "priority": "P3",
         "team": "service_desk",
+        "client_id": "C007",
     }
     return {**base, **fields}
 
@@ -211,6 +214,9 @@ def build_raw(
                     "priority": "P2",
                     "team": "service_desk",
                     "label_origin": "generator",
+                    "client_id": "C012",
+                    "status": "resolved",
+                    "resolved_at": datetime(2026, 5, 1, 14, 30),  # naive, taken as UTC
                 }
             ]
         )
@@ -359,6 +365,37 @@ def test_full_run_writes_the_common_schema(tmp_path):
     assert by_id["GEN-T-000005"]["channel"] == "support_email"
     assert by_id["GEN-H-0000001"]["source"] == "bigdata"
     assert report.tickets_written == 5  # 2 GLPI + 1 public + 1 generator + 1 big data
+
+
+def test_optional_fields_are_copied_when_the_source_gives_them(tmp_path):
+    build_raw(tmp_path / "data", with_bigdata=True, with_public=True)
+    run(tmp_path / "data", tmp_path / "out")
+    by_id = {r["id"]: r for r in rows(tmp_path / "out")}
+    # History: client, status and resolution date (naive date taken as UTC)
+    history = by_id["GEN-H-0000001"]
+    assert (history["client_ref"], history["status"]) == ("C012", "resolved")
+    assert history["resolved_at"] == datetime(2026, 5, 1, 14, 30, tzinfo=UTC)
+    # GLPI: entity name and status number kept as text; generator: client identifier
+    assert (by_id["GLPI-1"]["client_ref"], by_id["GLPI-1"]["status"]) == ("Maison Fictive", "1")
+    assert by_id["GLPI-1"]["resolved_at"] is None
+    assert by_id["GEN-T-000005"]["client_ref"] == "C007"
+    # Public datasets know none of the three
+    public = by_id["PUB-URG-00001"]
+    assert (public["client_ref"], public["status"], public["resolved_at"]) == (None, None, None)
+
+
+def test_unreadable_resolution_date_becomes_null_and_is_counted(tmp_path):
+    build_raw(tmp_path / "data", with_bigdata=True)
+    folder = tmp_path / "data" / "raw" / "bigdata" / "tickets"
+    table = pq.read_table(folder / "part-0.parquet").to_pylist()
+    table[0]["resolved_at"] = "n'importe quoi"
+    for file in folder.iterdir():
+        file.unlink()
+    pq.write_table(pa.Table.from_pylist(table), folder / "part-0.parquet")
+    report = run(tmp_path / "data", tmp_path / "out")
+    assert report.sources["bigdata"].normalized["resolved_at_invalid_date"] == 1
+    by_id = {r["id"]: r for r in rows(tmp_path / "out")}
+    assert by_id["GEN-H-0000001"]["resolved_at"] is None
 
 
 def test_absent_sources_are_counted_and_do_not_stop_the_run(tmp_path):
