@@ -746,10 +746,14 @@ Pour l'automatiser sur le serveur de pré-production : une tâche planifiée men
 
 ### Tests
 
-Les tests PostgreSQL sont dans `tests/test_database.py` (schéma, droits, purge) et `tests/test_import.py` (import, chiffrement). Les deux utilisent les fixtures de `tests/conftest.py`. Ils créent une base temporaire, la suppriment à la fin, et sont **sautés** sans serveur. Pour les lancer en local, avec un serveur de test (jamais celui qui porte les vraies données : les tests changent le mot de passe des rôles `triage_*`) :
+Les tests PostgreSQL sont dans `tests/test_database.py` (schéma, droits, purge) et `tests/test_import.py` (import, chiffrement). Les deux utilisent les fixtures de `tests/conftest.py`. Ils créent une base temporaire, la suppriment à la fin, et sont **sautés** sans serveur. Pour les lancer en local, il faut un **serveur de test jetable**, jamais le conteneur `triage-postgres` (port 5433) : les rôles `triage_*` sont communs à tout le serveur, et les tests changent leur mot de passe, ce qui casserait la connexion de l'application. Par exemple, sur le port 5544 :
 
 ```text
-TEST_POSTGRES_HOST=127.0.0.1 TEST_POSTGRES_PORT=5433 TEST_POSTGRES_USER=<administrateur> TEST_POSTGRES_PASSWORD=<mot de passe> uv run pytest tests/test_database.py tests/test_import.py -o addopts=
+docker run -d --rm --name triage-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:5544:5432 postgres:18.6
+TEST_POSTGRES_HOST=127.0.0.1 TEST_POSTGRES_PORT=5544 TEST_POSTGRES_USER=postgres TEST_POSTGRES_PASSWORD=test uv run pytest tests/test_database.py tests/test_import.py -o addopts=
+docker stop triage-pg-test
 ```
+
+Le mot de passe `test` n'est pas un secret : le conteneur n'écoute que sur la machine locale et disparaît à l'arrêt (`--rm`). Sous PowerShell, définir les variables avec `$env:TEST_POSTGRES_PORT = "5544"` (une par ligne) avant `uv run pytest`.
 
 Ils vérifient les 31 tables, un index sur chaque clé étrangère, la partition XT de `decision`, l'unicité de `proposition_priorite`, `NULLS NOT DISTINCT` de `ticket_produit`, `RESTRICT` à la suppression d'un client, `CASCADE` de l'identité et du contenu original, le refus de `triage_readonly` sur les deux tables personnelles, l'idempotence du chargement et la purge (lignes touchées, `--dry-run`, rapport sans donnée). En CI, le job `postgres-tests` utilise un conteneur de service `postgres:18.6`, le même tag que le Compose.
