@@ -317,3 +317,15 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 **Raison / Résolution** :
 - **Groq** : sources officielles vérifiées par Opus. Pas de conservation par défaut, journaux de 30 jours au plus en cas de panne ou d'abus, Zero Data Retention disponible, stockage aux États-Unis, clauses types de l'UE (module 3 pour le MSP, corrigé à la relecture). Rien ne dit si le contrat couvre l'offre gratuite : à vérifier, et Zero Data Retention à activer, avant tout envoi réel.
 - **Constat de terrain du développeur** : les tickets résolus ne sont presque jamais clos, et des demandeurs sans ticket restent indéfiniment en base. La première purge les ratait : Issue #80, avec les durées de conservation manquantes.
+
+## 2026-12-01 — Scraping Windows arrêté par un nouveau format de date
+**Type** : incident
+**Contexte** : lors de la relance des extractions, le scraping des problèmes connus de Windows (Microsoft Learn, version française) s'est arrêté en `format_changed` sur la date `11/11/2026, 15:11 PT`. L'agrégation qui a suivi a pris en compte le fichier partiel, sans le signaler.
+**Choix / Cause** :
+- **Reproduit avec le développeur** : une seule entrée (un problème SQL Server, champ « Ouvert : ») affichait ce format, sur 6 des 7 pages. La page anglaise donne `2026-11-11`. Étapes consignées dans l'Issue #73.
+- **Deux défauts** : le parseur ne connaissait pas le format `JJ/MM/AAAA, HH:MM PT` ; l'agrégation lisait un fichier issu d'une extraction en échec.
+**Raison / Résolution** (PR #81, correction par un agent, relue par Opus et le développeur) :
+- **Dates en barres obliques acceptées seulement si elles ne sont pas ambiguës** : on essaie jour/mois et mois/jour, et l'on refuse la date si les deux lectures sont valides et différentes. L'arrêt strict reste la règle : mieux vaut s'arrêter que mal dater.
+- **Alternative écartée** : se fier à la langue de la page, car Microsoft mélange les formats sur une même page traduite. Piste d'évolution : lire la page `en-us`.
+- **Source en échec traitée comme absente** : tout statut autre que `ok` dans `report.json` (y compris `partial`) exclut la source, et `--require-all` fait échouer l'agrégation.
+- **Vérification** : relance par le développeur, 7 pages, 17 problèmes, statut `ok`. Agrégation `--require-all` : 5 sources présentes, aucune en échec, 391 953 enregistrements.
