@@ -106,9 +106,9 @@ def initialize(admin_conn, passwords: dict[str, str], stop_before: str | None = 
                 report.migrations_applied.append(name)
                 if name == INITIAL_MIGRATION:
                     report.schema_created = True
+                LOGGER.info("migration %s jouée", name)
             cursor.execute("INSERT INTO migration_jouee (nom) VALUES (%s)", (name,))
             admin_conn.commit()
-            LOGGER.info("migration %s jouée", name)
         cursor.execute(_read(GRANTS_FILE))
         cursor.execute("RESET ROLE")
     admin_conn.commit()
