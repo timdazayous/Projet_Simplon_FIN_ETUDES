@@ -282,3 +282,27 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 - **Mermaid** : version 12.3.0 hébergée avec le site (licence MIT, archive vérifiée par son empreinte SHA-512 npm, fichier figé par `.gitattributes`). Coût : 5,5 Mo mis en cache. Écartés : le CDN et des images pré-générées.
 - **Job `spark-tests`** : 11 tests exécutés en CI (Java 21, `pyspark==4.1.1`), en 37 à 50 s, en parallèle des autres jobs. Le chiffre de 21 tests annoncé jusque-là était faux.
 - **Scraping Windows** : arrêté par son garde-fou, car Microsoft affiche désormais ses dates au format ambigu `11/11/2026, 15:11 PT`. Suivi dans #73, à déboguer avec le développeur.
+
+## 2026-11-30 — Historique big data complet : 500 000 tickets mesurés
+**Type** : décision
+**Contexte** : génération complète de l'historique décidé le 30 novembre (#62, #63), puis extraction, requêtes et benchmark Spark, avec le développeur.
+**Choix / Cause** : la commande prévue allait jusqu'au 31 décembre 2026 et créait environ 16 700 tickets datés dans le futur. La génération a été refaite sur les 36 derniers mois pleins, du 1ᵉʳ décembre 2023 au 30 novembre 2026. Des mois pourront être ajoutés au fil du temps.
+**Raison / Résolution** (PR #74) :
+- **Génération** : 500 000 tickets en 59,9 s, 22,6 Mo en ZSTD, pic de 112,9 Mo pour le processus. ZSTD confirmé (Snappy 46,1 Mo, gzip 25,5 Mo et plus lent).
+- **Spark** : extraction cohérente en 23,7 s, conteneur à 796 Mo au plus, requêtes de 1,1 à 3,4 s, RAM libre du poste jamais sous 2,6 Go.
+- **Optimisations** : élagage 4 fois plus rapide ; projection 1,7 fois plus rapide (invisible à 20 000 tickets) ; Parquet 9,4 fois plus petit et 3,4 fois plus rapide que le CSV ; filtres poussés à 5 % seulement, expliqué (2 groupes de lignes par fichier mensuel).
+
+## 2026-12-01 — Modèle de données Merise (MCD, MLD, choix du MPD)
+**Type** : décision
+**Contexte** : C4 demande une base modélisée avec Merise et conforme au RGPD. Le modèle a été co-construit en séance les 30 novembre et 1ᵉʳ décembre, étape par étape : entités, associations, attributs, tables.
+**Choix / Cause** : 22 entités, 30 associations, 31 tables (`docs/donnees/modele-donnees.md`). Décisions du développeur :
+- une alerte est un ticket, ses répétitions et les messages sont des événements (clé de corrélation) ;
+- identité du demandeur à part et chiffrée, purgée 3 ans après son dernier ticket ; pseudonyme = HMAC du courriel (index aveugle) ;
+- contenu original des messages chiffré dans une table à part, purgé de même ;
+- un ticket porte sur l'équipement en cause seulement ; un demandeur appartient à un seul client ;
+- une seule entité Décision avec contrainte de partition (XT), qui garde les étiquettes retenues ;
+- rôle en attribut ; compte désactivé au départ puis anonymisé un an après ;
+- versions de produit en entité ; entité CVE (première forme normale) ; codes lisibles comme clés des référentiels ;
+- règles de routage en base, chargées depuis `config/taxonomy.yaml` dans un seul sens ;
+- chiffrement dans l'application Python (AES-GCM), pas dans PostgreSQL.
+**Raison / Résolution** : chaque choix est noté avec son alternative écartée sur la page. pgvector n'est pas installé : la recherche de cas similaires a été écartée le 23 octobre, et le référentiel n'exige pas de base vectorielle (vérifié dans les quatre PDF). Il reste une piste d'évolution. Le script SQL et le service PostgreSQL feront l'objet d'une Issue.

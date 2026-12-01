@@ -2,7 +2,13 @@
 
 Cette page décrit la base de données de l'application : les tickets, leurs messages, les prédictions du modèle, les décisions des techniciens et les référentiels. Le modèle a été construit en séance, étape par étape, le 30 novembre 2026. Chaque choix est noté avec l'alternative écartée.
 
-**État** : le MCD (modèle conceptuel) est rédigé. Le MLD (tables) et le MPD (script SQL PostgreSQL) viendront ensuite sur cette page.
+La page suit les trois niveaux de Merise :
+
+1. le **MCD** (modèle conceptuel) décrit le métier, sans technique ;
+2. le **MLD** (modèle logique) le traduit en tables, clés primaires et clés étrangères ;
+3. le **MPD** (modèle physique) l'adapte à PostgreSQL : types, contraintes, index et droits.
+
+**État** : MCD, MLD et choix du MPD rédigés le 1ᵉʳ décembre 2026. Le script SQL (`sql/schema/001_init.sql`) est à écrire.
 
 ## Conventions de lecture
 
@@ -25,7 +31,7 @@ flowchart LR
     accDescr: Client, niveau de contrat, demandeur, identité, équipement, ticket et événement, reliés par les associations 1 à 10 et 24. Description complète dans le texte qui suit le schéma.
 
     CLIENT["<b>CLIENT</b><br/><u>id_client</u><br/>raison_sociale<br/>secteur<br/>date_souscription<br/>actif"]
-    CONTRAT["<b>NIVEAU DE CONTRAT</b><br/><u>id_contrat</u><br/>libelle<br/>plage_couverture"]
+    CONTRAT["<b>NIVEAU DE CONTRAT</b><br/><u>code</u><br/>libelle<br/>plage_couverture"]
     PRIORITE["<b>PRIORITÉ</b><br/>(voir schéma 3)"]
     DEMANDEUR["<b>DEMANDEUR</b><br/><u>id_demandeur</u><br/>pseudonyme [pseudo]<br/>actif"]
     IDENTITE["<b>IDENTITÉ</b><br/><u>id_demandeur</u> (identifiant relatif)<br/>nom [chiffré]<br/>prenom [chiffré]<br/>courriel [chiffré]<br/>telephone [chiffré]"]
@@ -295,3 +301,358 @@ Ces règles ne se lisent pas toutes sur les schémas. Elles seront appliquées p
 | Échéance stockée | Fige la promesse faite au client à l'ouverture | Échéance calculée : changerait avec le contrat |
 
 **Écartés du périmètre** : l'historique des contrats d'un client et les liens entre équipements. Toutes les données de la base sont fictives (générateur de tickets).
+
+## MLD : les tables
+
+### Règles de passage du MCD au MLD
+
+1. **Chaque entité devient une table.** Son identifiant devient la **clé primaire**.
+2. **Association avec un côté (0,1) ou (1,1)** : la table de ce côté reçoit une **clé étrangère** vers l'autre table. Elle est obligatoire (`NOT NULL`) pour (1,1) et facultative pour (0,1). Les attributs portés par l'association suivent la clé étrangère : la confiance de l'association 13 devient `prediction.confiance_categorie`.
+3. **Association (n,n)** : elle devient une **table de liaison**. Sa clé primaire réunit les deux clés étrangères, et elle reçoit les attributs portés. Exemple : l'association 24 devient `sla(code_contrat, code_priorite, delai_resolution_h)`.
+
+### Cas particuliers
+
+| Cas | Traduction | Pourquoi |
+|---|---|---|
+| Identité, entité faible (association 4) | `identite_demandeur` : la clé primaire est **aussi** la clé étrangère vers `demandeur` | Une identité n'existe que pour un demandeur |
+| Au plus une proposition par message (association 15, côté (0,1)) | `proposition_priorite.id_evenement` est `UNIQUE` | Une clé étrangère seule n'empêcherait pas deux propositions pour un même message |
+| Partition XT (associations 17 et 18) | `CHECK ((id_prediction IS NULL) <> (id_proposition IS NULL))` sur `decision` | Exactement une des deux colonnes est remplie |
+| Un ticket qui cite deux versions d'un même produit (association 23) | `ticket_produit` a un numéro technique et une contrainte `UNIQUE NULLS NOT DISTINCT (id_ticket, code_produit, version_citee)` | Deux citations sans version sont des doublons ; la syntaxe existe depuis PostgreSQL 15 |
+| Contenu original des messages (attribut de l'événement) | Table à part `evenement_original`, clé primaire = clé étrangère vers `evenement` | Droits PostgreSQL donnés par table, purge par simple `DELETE`, données personnelles séparées. Choix d'implémentation : le MCD ne change pas |
+
+Le MLD compte **31 tables** : 22 entités (dont l'identité), la table `evenement_original` et 8 tables de liaison (`sla`, `regle_categorie`, `regle_type`, `regle_priorite`, `avis_version`, `avis_cve`, `probleme_version`, `ticket_produit`).
+
+Les schémas suivants utilisent la notation « pattes de corbeau » : `||` = exactement un, `|o` = zéro ou un, `|{` = un ou plusieurs, `o{` = zéro ou plusieurs. `PK` = clé primaire, `FK` = clé étrangère, `UK` = valeur unique. Une table déjà détaillée n'est rappelée que par son nom.
+
+### MLD, partie 1 : le cœur
+
+```mermaid
+erDiagram
+    accTitle: MLD, partie 1, le cœur
+    accDescr: Tables niveau_contrat, sla, client, demandeur, identite_demandeur, equipement, ticket, evenement et evenement_original, avec leurs clés. Description dans le texte qui suit.
+
+    niveau_contrat {
+        TEXT code PK
+        TEXT libelle
+        TEXT plage_couverture
+    }
+    sla {
+        TEXT code_contrat PK, FK
+        TEXT code_priorite PK, FK
+        INT delai_resolution_h
+    }
+    client {
+        BIGINT id_client PK
+        TEXT raison_sociale
+        TEXT secteur
+        DATE date_souscription
+        BOOLEAN actif
+        TEXT code_contrat FK
+    }
+    demandeur {
+        BIGINT id_demandeur PK
+        TEXT pseudonyme UK "HMAC du courriel"
+        BOOLEAN actif
+        BIGINT id_client FK
+    }
+    identite_demandeur {
+        BIGINT id_demandeur PK, FK
+        BYTEA nom "chiffré"
+        BYTEA prenom "chiffré"
+        BYTEA courriel "chiffré"
+        BYTEA telephone "chiffré"
+    }
+    equipement {
+        BIGINT id_equipement PK
+        TEXT nom_hote "HMAC"
+        TEXT type
+        TEXT criticite
+        BOOLEAN gere_par_msp
+        DATE date_mise_en_service
+        BIGINT id_client FK
+        BIGINT id_version_produit FK "facultatif"
+    }
+    ticket {
+        BIGINT id_ticket PK
+        TEXT reference_origine
+        TEXT nature
+        TEXT canal
+        TEXT objet "masqué"
+        TEXT statut
+        TIMESTAMPTZ date_ouverture
+        TIMESTAMPTZ date_resolution
+        TIMESTAMPTZ date_cloture
+        TIMESTAMPTZ echeance
+        BIGINT id_client FK
+        BIGINT id_demandeur FK "facultatif"
+        BIGINT id_equipement FK "facultatif"
+        TEXT code_categorie FK "facultatif"
+        TEXT code_type FK "facultatif"
+        TEXT code_priorite FK "facultatif"
+        TEXT code_equipe FK "facultatif"
+    }
+    evenement {
+        BIGINT id_evenement PK
+        TEXT nature
+        TIMESTAMPTZ date
+        TEXT contenu "masqué"
+        TEXT outil_supervision
+        TEXT gravite_origine
+        TEXT etat_alerte
+        TEXT cle_correlation
+        BIGINT id_ticket FK
+        BIGINT id_demandeur FK "facultatif"
+        BIGINT id_equipement FK "facultatif"
+    }
+    evenement_original {
+        BIGINT id_evenement PK, FK
+        BYTEA contenu "chiffré"
+    }
+
+    niveau_contrat ||--o{ client : souscrit
+    niveau_contrat ||--|{ sla : garantit
+    priorite ||--o{ sla : "délai pour"
+    client ||--o{ equipement : possede
+    client ||--o{ demandeur : emploie
+    demandeur ||--o| identite_demandeur : "identifié par"
+    client ||--o{ ticket : concerne
+    demandeur |o--o{ ticket : ouvre
+    equipement |o--o{ ticket : "porte sur"
+    ticket ||--|{ evenement : contient
+    evenement ||--o| evenement_original : "texte original"
+    demandeur |o--o{ evenement : emet
+    equipement |o--o{ evenement : signale
+    version_produit |o--o{ equipement : "installation de"
+```
+
+**Description.** `client` pointe vers son niveau de contrat ; `sla` relie chaque niveau de contrat à chaque priorité avec un délai. `equipement`, `demandeur` et `ticket` pointent vers leur client. `identite_demandeur` et `evenement_original` partagent la clé de la table dont elles dépendent. `ticket` pointe facultativement vers un demandeur, un équipement et ses étiquettes actuelles. `evenement` pointe vers son ticket, et facultativement vers un demandeur et un équipement.
+
+### MLD, partie 2 : l'IA et l'humain
+
+```mermaid
+erDiagram
+    accTitle: MLD, partie 2, l'IA et l'humain
+    accDescr: Tables version_modele, prediction, proposition_priorite, utilisateur et decision, avec leurs clés. Description dans le texte qui suit.
+
+    version_modele {
+        BIGINT id_version PK
+        TEXT numero UK
+        TEXT algorithme
+        TIMESTAMPTZ date_entrainement
+        TEXT id_run_mlflow
+        TEXT empreinte_donnees
+        NUMERIC macro_f1_test
+        NUMERIC seuil_confiance
+        TEXT statut
+    }
+    prediction {
+        BIGINT id_prediction PK
+        TIMESTAMPTZ date
+        TEXT mode
+        INT duree_inference_ms
+        BIGINT id_ticket FK
+        BIGINT id_version FK
+        TEXT code_categorie FK
+        NUMERIC confiance_categorie
+        TEXT code_type FK
+        NUMERIC confiance_type
+        TEXT code_priorite FK
+        NUMERIC confiance_priorite
+    }
+    proposition_priorite {
+        BIGINT id_proposition PK
+        TIMESTAMPTZ date
+        TIMESTAMPTZ echeance_detectee
+        TEXT justification
+        TEXT fournisseur
+        TEXT modele_llm
+        INT jetons_entree
+        INT jetons_sortie
+        INT duree_ms
+        BIGINT id_evenement FK, UK
+        TEXT code_priorite FK
+    }
+    utilisateur {
+        BIGINT id_utilisateur PK
+        TEXT courriel_pro UK
+        TEXT nom_affiche
+        TEXT mot_de_passe_hache "Argon2id"
+        TEXT role
+        BOOLEAN actif
+        TIMESTAMPTZ derniere_connexion
+        TEXT code_equipe FK "facultatif"
+    }
+    decision {
+        BIGINT id_decision PK
+        TIMESTAMPTZ date
+        TEXT action
+        TEXT commentaire "masqué"
+        BIGINT id_utilisateur FK
+        BIGINT id_prediction FK "XT"
+        BIGINT id_proposition FK "XT"
+        TEXT code_categorie FK "retenue, facultatif"
+        TEXT code_type FK "retenu, facultatif"
+        TEXT code_priorite FK "retenue, facultatif"
+    }
+
+    ticket ||--o{ prediction : recoit
+    version_modele ||--o{ prediction : produit
+    evenement ||--o| proposition_priorite : declenche
+    utilisateur ||--o{ decision : prend
+    prediction |o--o{ decision : "porte sur"
+    proposition_priorite |o--o{ decision : tranche
+    equipe |o--o{ utilisateur : "membre de"
+```
+
+**Description.** `prediction` pointe vers son ticket, sa version du modèle et les trois étiquettes proposées, chacune avec sa confiance. `proposition_priorite` pointe vers le message qui l'a déclenchée (unique) et la priorité proposée. `decision` pointe vers son auteur, vers une prédiction **ou** une proposition (contrainte `CHECK`), et vers les étiquettes retenues. `utilisateur` pointe facultativement vers son équipe.
+
+### MLD, partie 3 : taxonomie et routage
+
+```mermaid
+erDiagram
+    accTitle: MLD, partie 3, taxonomie et routage
+    accDescr: Tables categorie, type_ticket, priorite, equipe, regle_routage et les trois tables de liaison des conditions. Description dans le texte qui suit.
+
+    categorie {
+        TEXT code PK
+        TEXT libelle
+        TEXT description
+    }
+    type_ticket {
+        TEXT code PK
+        TEXT libelle
+    }
+    priorite {
+        TEXT code PK
+        TEXT libelle
+        INT rang UK
+    }
+    equipe {
+        TEXT code PK
+        TEXT libelle
+    }
+    regle_routage {
+        BIGINT id_regle PK
+        INT ordre UK
+        BOOLEAN active
+        TEXT description
+        TEXT code_equipe FK
+    }
+    regle_categorie {
+        BIGINT id_regle PK, FK
+        TEXT code_categorie PK, FK
+    }
+    regle_type {
+        BIGINT id_regle PK, FK
+        TEXT code_type PK, FK
+    }
+    regle_priorite {
+        BIGINT id_regle PK, FK
+        TEXT code_priorite PK, FK
+    }
+
+    equipe ||--o{ regle_routage : "affectée par"
+    regle_routage ||--o{ regle_categorie : exige
+    categorie ||--o{ regle_categorie : "exigée par"
+    regle_routage ||--o{ regle_type : exige
+    type_ticket ||--o{ regle_type : "exigé par"
+    regle_routage ||--o{ regle_priorite : exige
+    priorite ||--o{ regle_priorite : "exigée par"
+    categorie |o--o{ ticket : classe
+    type_ticket |o--o{ ticket : type
+    priorite |o--o{ ticket : priorite
+    equipe |o--o{ ticket : affecte
+```
+
+**Description.** Les quatre tables de taxonomie ont un code lisible comme clé. `regle_routage` pointe vers l'équipe affectée. Les trois tables de liaison listent les conditions de chaque règle : une règle sans ligne dans `regle_categorie` accepte toutes les catégories. Les références depuis `prediction`, `proposition_priorite` et `decision` sont décrites dans la partie 2.
+
+### MLD, partie 4 : produits et sécurité
+
+```mermaid
+erDiagram
+    accTitle: MLD, partie 4, produits et sécurité
+    accDescr: Tables produit, version_produit, avis_securite, cve, probleme_connu et leurs tables de liaison, plus ticket_produit. Description dans le texte qui suit.
+
+    produit {
+        TEXT code PK
+        TEXT libelle
+        TEXT famille
+    }
+    version_produit {
+        BIGINT id_version_produit PK
+        TEXT version
+        TEXT libelle
+        DATE date_sortie
+        DATE fin_support_actif
+        DATE fin_support_securite
+        BOOLEAN lts
+        TEXT code_produit FK
+    }
+    avis_securite {
+        TEXT reference PK
+        TEXT titre
+        TEXT resume
+        DATE date_publication
+        TEXT url
+    }
+    cve {
+        TEXT identifiant PK
+        TEXT url
+    }
+    probleme_connu {
+        TEXT id_probleme PK
+        TEXT titre
+        TEXT statut
+        TEXT kb_origine
+        TEXT kb_correctif
+        DATE date_publication
+        TEXT url
+    }
+    avis_version {
+        TEXT reference PK, FK
+        BIGINT id_version_produit PK, FK
+    }
+    avis_cve {
+        TEXT reference PK, FK
+        TEXT identifiant PK, FK
+    }
+    probleme_version {
+        TEXT id_probleme PK, FK
+        BIGINT id_version_produit PK, FK
+    }
+    ticket_produit {
+        BIGINT id PK
+        BIGINT id_ticket FK
+        TEXT code_produit FK
+        TEXT version_citee "facultatif"
+    }
+
+    produit ||--|{ version_produit : "a pour versions"
+    avis_securite ||--|{ avis_version : concerne
+    version_produit ||--o{ avis_version : "visée par"
+    avis_securite ||--|{ avis_cve : cite
+    cve ||--o{ avis_cve : "citée par"
+    probleme_connu ||--|{ probleme_version : affecte
+    version_produit ||--o{ probleme_version : "touchée par"
+    ticket ||--o{ ticket_produit : cite
+    produit ||--o{ ticket_produit : "cité par"
+```
+
+**Description.** `version_produit` pointe vers son produit (unique par couple produit et version). Les avis, les CVE et les problèmes connus sont reliés aux versions par des tables de liaison. `ticket_produit` garde les produits cités par chaque ticket, avec le texte de la version citée.
+
+## MPD : choix pour PostgreSQL
+
+| Sujet | Choix | Raison | Alternative écartée |
+|---|---|---|---|
+| Moteur | PostgreSQL 18 (dernière version mineure, image Docker épinglée) | Gratuit, prévu dans la stack, contraintes riches (`CHECK`, `UNIQUE NULLS NOT DISTINCT`) | MariaDB : déjà utilisé par GLPI, mais moins riche en contraintes |
+| Identifiants des grosses tables | `BIGINT GENERATED ALWAYS AS IDENTITY` | Norme SQL ; empêche d'insérer un numéro à la main par erreur | `SERIAL` : ancienne syntaxe propre à PostgreSQL |
+| Textes | `TEXT`, avec un `CHECK` de longueur quand une limite a un sens | Mêmes performances que `VARCHAR(n)` en PostgreSQL | `VARCHAR(255)` partout : limite arbitraire |
+| Dates | `TIMESTAMPTZ`, stocké en UTC | Pas d'ambiguïté d'heure d'été ; même convention que le Parquet | `TIMESTAMP` sans fuseau |
+| Listes fixes (statut, nature, rôle, action…) | `CHECK (colonne IN (…))` | Simple, lisible, modifiable par une migration | Type `ENUM` : difficile à modifier ; table de référence : trop lourd pour 3 à 5 valeurs internes |
+| Colonnes chiffrées | `BYTEA` | Le chiffré n'est pas du texte | Texte en base64 : un tiers plus gros |
+| **Chiffrement** | **Dans l'application Python** (bibliothèque `cryptography`, AES-GCM, clé dans `.env`) | La base ne voit jamais la clé ni le texte clair : une sauvegarde volée ou un administrateur de la base ne lit que des octets | `pgcrypto` dans PostgreSQL : la clé passe dans chaque requête et peut finir dans les journaux du serveur |
+| Index | Sur chaque clé étrangère, plus `ticket (statut, date_ouverture)` et un index partiel sur `evenement (cle_correlation)` quand elle est remplie | PostgreSQL n'indexe **pas** les clés étrangères tout seul : sans index, jointures et contrôles de suppression sont lents | Tout indexer : ralentit les écritures |
+| Suppressions | `ON DELETE CASCADE` seulement vers `identite_demandeur` et `evenement_original` ; `RESTRICT` ailleurs | On ne supprime jamais un ticket par accident en supprimant un client | `CASCADE` partout : pertes en chaîne |
+| Rôles | `triage_owner` (crée les tables), `triage_app` (lecture et écriture), `triage_readonly` (lecture **sans** `identite_demandeur` ni `evenement_original`) | Moindre privilège ; les données personnelles restent hors de portée du rôle de lecture | Un seul compte : une fuite donne tout |
+| Script | `sql/schema/001_init.sql`, numéroté, versionné, rejoué dans un conteneur neuf | Lisible par le jury, se défend ligne par ligne | Alembic : un outil de plus ; à reconsidérer avec l'API |
+| pgvector | **Non installé** | La recherche de cas similaires a été écartée le 23 octobre 2026 ; le référentiel n'exige pas de base vectorielle. Piste d'évolution : une table d'embeddings s'ajouterait sans toucher au reste | Installer pgvector avec une table vide : sans usage dans le projet |
