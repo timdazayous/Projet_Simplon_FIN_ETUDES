@@ -6,7 +6,7 @@ Usage (après `docker compose ... up -d`, voir docs/donnees/modele-donnees.md) :
 Lit le fichier .env : POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DB, le compte administrateur du
 conteneur (POSTGRES_USER, POSTGRES_PASSWORD) et un mot de passe par rôle du projet
 (POSTGRES_OWNER_PASSWORD, POSTGRES_APP_PASSWORD, POSTGRES_READONLY_PASSWORD).
-Rejouable : un schéma déjà présent n'est pas recréé. Rapport : compteurs seulement.
+Rejouable : chaque migration (sql/schema/) n'est jouée qu'une fois. Rapport : compteurs seulement.
 Codes de sortie : 0 OK, 2 configuration invalide, 3 base injoignable, 4 erreur SQL.
 """
 
@@ -71,6 +71,8 @@ def main() -> int:
 
     print(f"Rôles configurés : {report.roles_configured}")
     print(f"Schéma créé : {'oui' if report.schema_created else 'non (déjà présent)'}")
+    print(f"Migrations jouées : {', '.join(report.migrations_applied) or 'aucune'}")
+    print(f"Migrations déjà jouées : {len(report.migrations_skipped)}")
     print(f"Tables : {report.tables} (attendu : {EXPECTED_TABLES})")
     print(f"Durée : {time.perf_counter() - start:.2f} s")
     return 0

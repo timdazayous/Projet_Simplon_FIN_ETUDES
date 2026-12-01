@@ -66,6 +66,33 @@ def database():
     admin.close()
 
 
+@pytest.fixture
+def scratch_database():
+    """Base temporaire VIDE (aucune migration jouée), pour tester les migrations elles-mêmes."""
+    target = _admin_target("postgres")
+    if target is None:
+        _skip_or_fail("aucun serveur PostgreSQL de test (variables TEST_POSTGRES_*)")
+    user = os.environ.get(f"{ENV_PREFIX}USER", "postgres")
+    password = os.environ.get(f"{ENV_PREFIX}PASSWORD", "")
+    try:
+        admin = connect(target, user, password)
+    except psycopg2.OperationalError:
+        _skip_or_fail("serveur PostgreSQL de test injoignable")
+    admin.autocommit = True
+    name = f"triage_test_{secrets.token_hex(4)}"
+    with admin.cursor() as cursor:
+        cursor.execute(f"CREATE DATABASE {name}")
+    yield {
+        "target": Target(target.host, target.port, name),
+        "passwords": {role: secrets.token_urlsafe(24) for role in ROLE_PASSWORD_VARIABLES},
+        "admin_user": user,
+        "admin_pw": password,
+    }
+    with admin.cursor() as cursor:
+        cursor.execute(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
+    admin.close()
+
+
 def _open(database, role):
     return connect(database["target"], role, database["passwords"][role])
 
@@ -82,3 +109,33 @@ def reference_data(database):
     finally:
         conn.close()
     return taxonomy, contracts
+
+
+@pytest.fixture(scope="module")
+def api_engine(database, reference_data):
+    """Moteur SQLAlchemy (rôle triage_app) sur la base de test, comme l'API en production."""
+    from src.api.database import make_engine
+
+    target = database["target"]
+    engine = make_engine(
+        target.host, target.port, target.dbname, database["passwords"]["triage_app"]
+    )
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(scope="module")
+def api_settings(database):
+    """Réglages de l'API pour les tests : clé jetable générée en mémoire, aucun fichier .env."""
+    from src.api.config import Settings
+
+    target = database["target"]
+    return Settings(
+        _env_file=None,
+        api_secret_key=secrets.token_urlsafe(48),
+        api_login_rate_limit="1000/minute",  # les tests se connectent souvent, depuis la même IP
+        postgres_host=target.host,
+        postgres_port=target.port,
+        postgres_db=target.dbname,
+        postgres_app_password=database["passwords"]["triage_app"],
+    )

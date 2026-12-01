@@ -13,7 +13,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO triage_ap
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO triage_app;
 
 -- triage_readonly : lecture de toutes les tables SAUF celles qui contiennent des données
--- personnelles chiffrées (RGPD : identite_demandeur et evenement_original).
+-- personnelles chiffrées (RGPD : identite_demandeur et evenement_original) et la table des
+-- jetons de rafraîchissement (sécurité : elle ne regarde que l'API).
 -- La liste est construite à partir du catalogue pour ne rien oublier si une table s'ajoute.
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM triage_readonly;
 DO $$
@@ -23,7 +24,7 @@ BEGIN
     FOR nom_table IN
         SELECT tablename FROM pg_tables
         WHERE schemaname = 'public'
-          AND tablename NOT IN ('identite_demandeur', 'evenement_original')
+          AND tablename NOT IN ('identite_demandeur', 'evenement_original', 'jeton_rafraichissement')
     LOOP
         EXECUTE format('GRANT SELECT ON public.%I TO triage_readonly', nom_table);
     END LOOP;
