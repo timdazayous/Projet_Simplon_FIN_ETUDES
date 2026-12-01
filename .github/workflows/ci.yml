@@ -56,8 +56,9 @@ jobs:
         run: uv run pytest tests/test_bigdata_spark.py -o addopts= -rs -v
 
   postgres-tests:
-    # Tests de la base PostgreSQL (Issue #76) : schéma, contraintes, droits des rôles, taxonomie,
-    # purge RGPD. Conteneur de service au MÊME tag que infra/postgres/docker-compose.yml.
+    # Tests de la base PostgreSQL (Issues #76 et #82) : schéma, contraintes, droits des rôles,
+    # taxonomie, purge RGPD, import et chiffrement des identités. Conteneur de service au MÊME
+    # tag que infra/postgres/docker-compose.yml.
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -92,7 +93,7 @@ jobs:
         run: uv sync --locked
 
       - name: Tests PostgreSQL
-        run: uv run pytest tests/test_database.py -o addopts= -rs -v
+        run: uv run pytest tests/test_database.py tests/test_import.py -o addopts= -rs -v
 
   valider-compose-glpi:
     # Valide la syntaxe du compose de GLPI sans démarrer de conteneur ni télécharger d'image.

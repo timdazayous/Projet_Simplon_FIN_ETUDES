@@ -99,6 +99,14 @@ TICKET_SCHEMA = pa.schema(
         ),
         pa.field("security_advisories", pa.list_(pa.string()), nullable=False),
         pa.field("known_issues", pa.list_(pa.string()), nullable=False),
+        # Optional fields (Issue #82), filled when the source provides them, null otherwise.
+        # They are copied as the source gives them: the mapping to the database (client, status
+        # list) is done by the import, see IMPORT.md.
+        pa.field(
+            "client_ref", pa.string()
+        ),  # C001..C060 (history, generator) or entity name (GLPI)
+        pa.field("status", pa.string()),  # history: open | resolved; GLPI: status number as text
+        pa.field("resolved_at", pa.timestamp("us", tz="UTC")),  # null: open or unknown
     ]
 )
 PRODUCT_SCHEMA = pa.schema(
@@ -680,6 +688,13 @@ def _text(value: Any) -> str:
     return value if isinstance(value, str) else ""
 
 
+def _optional_text(value: Any) -> str | None:
+    """Text of a scalar (a status number becomes ``"1"``), ``None`` when the source has none."""
+    if value is None or value == "":
+        return None
+    return str(value).strip() or None
+
+
 def candidate_glpi(record: dict, spec: SourceSpec) -> dict[str, Any]:
     return {
         "id": record.get("id"),
@@ -694,6 +709,8 @@ def candidate_glpi(record: dict, spec: SourceSpec) -> dict[str, Any]:
         "priority": record.get("priority"),
         "team": record.get("team"),
         "label_origin": record.get("label_origin") or spec.label_origin,
+        "client_ref": record.get("client"),
+        "status": _optional_text(record.get("glpi_status")),
     }
 
 
@@ -711,6 +728,7 @@ def candidate_synthetic_ticket(record: dict, spec: SourceSpec) -> dict[str, Any]
         "priority": record.get("priority"),
         "team": record.get("team"),
         "label_origin": spec.label_origin,
+        "client_ref": record.get("client_id"),
     }
 
 
@@ -734,6 +752,9 @@ def candidate_bigdata(record: dict, spec: SourceSpec) -> dict[str, Any]:
         "priority": record.get("priority"),
         "team": record.get("team"),
         "label_origin": record.get("label_origin") or spec.label_origin,
+        "client_ref": record.get("client_id"),
+        "status": _optional_text(record.get("status")),
+        "resolved_at": record.get("resolved_at"),
     }
 
 
@@ -776,6 +797,9 @@ BIGDATA_COLUMNS = (
     "priority",
     "team",
     "label_origin",
+    "client_id",
+    "status",
+    "resolved_at",
 )
 
 
@@ -898,6 +922,13 @@ def clean_candidate(
     ctx.seen_ids.add(identifier)
     ctx.seen_texts.add(key)
 
+    # Optional fields: an unreadable resolution date becomes null (counted, never fatal)
+    resolved_at = None
+    if candidate.get("resolved_at") is not None:
+        resolved_at, resolved_status = parse_date(candidate.get("resolved_at"))
+        if resolved_at is None:
+            _count(report.normalized, f"resolved_at_{resolved_status}")
+
     language = candidate.get("language_source")
     language = language.strip().lower() if isinstance(language, str) else None
     if language and not LANGUAGE_PATTERN.match(language):
@@ -948,6 +979,9 @@ def clean_candidate(
         "product_eol": product_eol,
         "security_advisories": advisories[:limit],
         "known_issues": issues[:limit],
+        "client_ref": _optional_text(candidate.get("client_ref")),
+        "status": _optional_text(candidate.get("status")),
+        "resolved_at": resolved_at,
     }
 
 

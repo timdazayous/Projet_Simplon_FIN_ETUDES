@@ -8,7 +8,7 @@ La page suit les trois niveaux de Merise :
 2. le **MLD** (modèle logique) le traduit en tables, clés primaires et clés étrangères ;
 3. le **MPD** (modèle physique) l'adapte à PostgreSQL : types, contraintes, index et droits.
 
-**État** : MCD, MLD et choix du MPD rédigés le 1ᵉʳ décembre 2026. Script SQL, rôles, chargement de la taxonomie et purge réalisés le 1ᵉʳ décembre 2026 (Issue #76) : voir la section [Installation et exploitation](#installation-et-exploitation). L'import des données agrégées reste à faire.
+**État** : MCD, MLD et choix du MPD rédigés le 1ᵉʳ décembre 2026. Script SQL, rôles, chargement de la taxonomie et purge réalisés le 1ᵉʳ décembre 2026 (Issue #76) : voir la section [Installation et exploitation](#installation-et-exploitation). L'import des données agrégées est décrit dans [IMPORT.md](https://github.com/timdazayous/Projet_Simplon_FIN_ETUDES/blob/main/IMPORT.md), à la racine du dépôt (Issue #82).
 
 Le [registre des traitements et les procédures de tri RGPD](../rgpd/registre-traitements.md) s'appuient sur les traitements notés ici.
 
@@ -675,6 +675,7 @@ Cette section se suit dans l'ordre, sur un poste neuf. Les mots de passe ne sont
 | `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB` | Adresse et nom de la base (port 5433 par défaut, car 5432 peut être occupé) |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD` | Compte administrateur du conteneur, utilisé seulement pour créer les rôles et le schéma |
 | `POSTGRES_OWNER_PASSWORD`, `POSTGRES_APP_PASSWORD`, `POSTGRES_READONLY_PASSWORD` | Un mot de passe par rôle du projet, 16 caractères minimum, tous différents |
+| `DB_ENCRYPTION_KEY` | Clé AES-256 (64 caractères hexadécimaux) qui chiffre les identités des demandeurs, nécessaire à l'import (voir [IMPORT.md](https://github.com/timdazayous/Projet_Simplon_FIN_ETUDES/blob/main/IMPORT.md)) |
 
 ### Les trois commandes
 
@@ -689,6 +690,8 @@ uv run python scripts/load_taxonomy.py
 1. La première démarre PostgreSQL 18.6 (image officielle épinglée, port `127.0.0.1:5433`, volume nommé, plafond de 512 Mo, contrôle de santé `pg_isready`).
 2. `init_database.py` joue, dans l'ordre, `sql/schema/000_roles.sql` (création des trois rôles), la pose des mots de passe depuis `.env`, `001_init.sql` (les 31 tables) puis `002_grants.sql` (les droits). Il est **rejouable** : un schéma déjà présent n'est pas recréé, seuls les mots de passe et les droits sont remis à l'état voulu. Sur un conteneur neuf, la création prend moins d'une seconde.
 3. `load_taxonomy.py` remplit les référentiels depuis `config/taxonomy.yaml` (catégories, types, priorités, équipes, règles de routage et leurs conditions) et depuis `config/contracts.yaml` (niveaux de contrat et SLA). Le sens est unique, du YAML vers la base. Il est **idempotent** : relancé sans changement du YAML, il ne modifie aucune ligne (le rapport affiche 0). Une règle de routage sans condition est la règle par défaut.
+
+4. L'import des données agrégées (étape 4, après la base et la taxonomie) est décrit dans [IMPORT.md](https://github.com/timdazayous/Projet_Simplon_FIN_ETUDES/blob/main/IMPORT.md) : `uv run python scripts/import_aggregated.py`. Il demande en plus la variable `DB_ENCRYPTION_KEY` (clé AES-256 des identités chiffrées).
 
 Pour repartir de zéro : `docker compose --env-file .env -f infra/postgres/docker-compose.yml down -v` (le `-v` supprime le volume, donc toutes les données).
 
@@ -743,10 +746,14 @@ Pour l'automatiser sur le serveur de pré-production : une tâche planifiée men
 
 ### Tests
 
-Les tests PostgreSQL sont dans `tests/test_database.py`. Ils créent une base temporaire, la suppriment à la fin, et sont **sautés** sans serveur. Pour les lancer en local, avec un serveur de test (jamais celui qui porte les vraies données : les tests changent le mot de passe des rôles `triage_*`) :
+Les tests PostgreSQL sont dans `tests/test_database.py` (schéma, droits, purge) et `tests/test_import.py` (import, chiffrement). Les deux utilisent les fixtures de `tests/conftest.py`. Ils créent une base temporaire, la suppriment à la fin, et sont **sautés** sans serveur. Pour les lancer en local, il faut un **serveur de test jetable**, jamais le conteneur `triage-postgres` (port 5433) : les rôles `triage_*` sont communs à tout le serveur, et les tests changent leur mot de passe, ce qui casserait la connexion de l'application. Par exemple, sur le port 5544 :
 
 ```text
-TEST_POSTGRES_HOST=127.0.0.1 TEST_POSTGRES_PORT=5433 TEST_POSTGRES_USER=<administrateur> TEST_POSTGRES_PASSWORD=<mot de passe> uv run pytest tests/test_database.py -o addopts=
+docker run -d --rm --name triage-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:5544:5432 postgres:18.6
+TEST_POSTGRES_HOST=127.0.0.1 TEST_POSTGRES_PORT=5544 TEST_POSTGRES_USER=postgres TEST_POSTGRES_PASSWORD=test uv run pytest tests/test_database.py tests/test_import.py -o addopts=
+docker stop triage-pg-test
 ```
+
+Le mot de passe `test` n'est pas un secret : le conteneur n'écoute que sur la machine locale et disparaît à l'arrêt (`--rm`). Sous PowerShell, définir les variables avec `$env:TEST_POSTGRES_PORT = "5544"` (une par ligne) avant `uv run pytest`.
 
 Ils vérifient les 31 tables, un index sur chaque clé étrangère, la partition XT de `decision`, l'unicité de `proposition_priorite`, `NULLS NOT DISTINCT` de `ticket_produit`, `RESTRICT` à la suppression d'un client, `CASCADE` de l'identité et du contenu original, le refus de `triage_readonly` sur les deux tables personnelles, l'idempotence du chargement et la purge (lignes touchées, `--dry-run`, rapport sans donnée). En CI, le job `postgres-tests` utilise un conteneur de service `postgres:18.6`, le même tag que le Compose.
