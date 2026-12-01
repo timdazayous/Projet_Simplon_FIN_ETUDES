@@ -190,9 +190,10 @@ def make_user(cursor, tag, active=True, deactivated=None):
 # ---------------------------------------------------------------------------------- schéma
 
 
-def test_schema_has_31_tables(database, app):
-    assert EXPECTED_TABLES == 31
-    assert count_tables(app) == 31
+def test_schema_has_34_tables(database, app):
+    # 31 du modèle initial, plus migration_jouee, jeton_rafraichissement, journal_acces_identite
+    assert EXPECTED_TABLES == 34
+    assert count_tables(app) == 34
 
 
 def test_every_foreign_key_has_an_index(cur):
@@ -229,7 +230,8 @@ def test_init_is_replayable(database):
     finally:
         admin.close()
     assert not report.schema_created
-    assert report.tables == 31
+    assert report.migrations_applied == []
+    assert report.tables == 34
 
 
 # ---------------------------------------------------------------------------------- contraintes
@@ -426,7 +428,8 @@ def test_readonly_reads_every_other_table(database):
     # manquent
     assert "identite_demandeur" not in tables
     assert "evenement_original" not in tables
-    assert len(tables) == 29
+    assert "jeton_rafraichissement" not in tables
+    assert len(tables) == 31
 
 
 # ---------------------------------------------------------------------------------- taxonomie
@@ -645,7 +648,7 @@ def test_purge_script_report_contains_only_counters(app, cur, monkeypatch, capsy
     output = capsys.readouterr().out
     assert "simulation" in output
     lines = [line for line in output.splitlines() if " : " in line and not line.startswith("Mode")]
-    assert len(lines) == 3
+    assert len(lines) == 5
     for line in lines:
         name, value = line.split(" : ")
         assert name.isidentifier()
@@ -653,3 +656,36 @@ def test_purge_script_report_contains_only_counters(app, cur, monkeypatch, capsy
     # Aucun contenu ni identité (jeu d'essai : « Nom parti », « Client a », « pseudo-... »...)
     for forbidden in ("Nom ", "Client ", "pseudo-", "msp.example", "chiffre", "Objet"):
         assert forbidden not in output
+
+
+def test_purge_removes_old_refresh_tokens_and_access_log(app, cur):
+    """Jetons expirés depuis plus de 30 jours et accès de plus d'un an (Issue #86)."""
+    ids = _seed_purge(cur)
+    client = make_client(cur, "journal")
+    requester = make_requester(cur, client, "journal")
+    old, recent = PURGE_NOW - timedelta(days=400), PURGE_NOW - timedelta(days=10)
+
+    def add_token(tag, expires):
+        cur.execute(
+            "INSERT INTO jeton_rafraichissement "
+            "(jti_hache, id_famille, date_emission, date_expiration, id_utilisateur) "
+            "VALUES (%s, gen_random_uuid(), %s, %s, %s)",
+            (tag, expires - timedelta(days=7), expires, ids["active"]),
+        )
+
+    add_token("vieux", PURGE_NOW - timedelta(days=45))
+    add_token("recent", PURGE_NOW - timedelta(days=5))
+    add_token("valide", PURGE_NOW + timedelta(days=5))
+    for when in (old, recent):
+        cur.execute(
+            "INSERT INTO journal_acces_identite (date, id_utilisateur, id_demandeur) "
+            "VALUES (%s, %s, %s)",
+            (when, ids["active"], requester),
+        )
+    counts = purge(app, now=PURGE_NOW)
+    assert counts["jetons_supprimes"] == 1
+    assert counts["acces_identite_supprimes"] == 1
+    cur.execute("SELECT jti_hache FROM jeton_rafraichissement ORDER BY jti_hache")
+    assert [row[0] for row in cur.fetchall()] == ["recent", "valide"]
+    cur.execute("SELECT count(*) FROM journal_acces_identite")
+    assert cur.fetchone()[0] == 1

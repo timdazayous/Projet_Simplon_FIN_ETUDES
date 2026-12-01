@@ -8,7 +8,7 @@ Ce document décrit comment charger le jeu de données agrégé dans la base Pos
 |---|---|
 | Que fait le script ? | Lit `data/processed/aggregated/tickets.parquet` et `products.parquet`, puis remplit les référentiels, les clients, les demandeurs et les tickets |
 | Avec quel compte ? | `triage_app` (lecture et écriture), jamais le compte administrateur |
-| Peut-on le relancer ? | Oui : aucun doublon (clé `reference_origine`), un import interrompu reprend où il s'est arrêté |
+| Peut-on le relancer ? | Oui : aucun doublon (clé `reference_origine`, unique en base depuis la migration 003), un import interrompu reprend où il s'est arrêté |
 | Peut-on l'essayer sans risque ? | Oui : `--dry-run` exécute tout puis annule |
 | Que contient le rapport ? | Des compteurs, la durée et la mémoire au plus haut. Jamais de texte de ticket ni d'identité |
 
@@ -32,6 +32,8 @@ docker compose --env-file .env -f infra/postgres/docker-compose.yml up -d
 uv run python scripts/init_database.py
 uv run python scripts/load_taxonomy.py
 ```
+
+Sur une base **déjà créée** avant les migrations 003 et 004, relancer `init_database.py` suffit : il ne joue que les migrations manquantes, sans toucher aux données (voir [Migrations](docs/donnees/modele-donnees.md#migrations)). La migration 003 refuse de s'appliquer s'il existe des références en double.
 
 - le jeu agrégé, produit par `uv run python scripts/aggregate.py` (environ 8 minutes). Un agrégat produit avant l'Issue #82 n'a pas les colonnes `client_ref`, `status` et `resolved_at` : le script le refuse (code de sortie 5) et demande de relancer l'agrégation.
 
@@ -157,7 +159,7 @@ Le chiffrement est dans `src/db/crypto.py`. Le texte chiffré est lié à son em
 | Insertion en masse | `COPY` par lots de 20 000 lignes (CSV en mémoire) | `execute_values` (INSERT multiples) : 25 % plus lent sur 60 000 lignes, voir les mesures. `COPY` ne renvoie pas les identifiants générés : on les relit par référence (une requête par lot) |
 | Où chiffrer | Dans l'application (AES-GCM, bibliothèque `cryptography`) | `pgcrypto` dans PostgreSQL : la clé et le texte en clair passeraient dans les requêtes SQL, donc dans les journaux du serveur |
 | Mode de chiffrement | AES-GCM : confidentialité et intégrité (une valeur modifiée est refusée) | AES-CBC : sans authentification, une altération passe inaperçue |
-| Rejouabilité | Clé `reference_origine`, références déjà en base lues une fois en mémoire (environ 40 Mo pour 383 000) | Contrainte `UNIQUE` avec `ON CONFLICT DO NOTHING` : plus robuste, mais demande une migration du schéma, réservée à une prochaine Issue ; en attendant, un verrou consultatif empêche deux imports simultanés |
+| Rejouabilité | Clé `reference_origine`, références déjà en base lues une fois en mémoire (environ 40 Mo pour 383 000) | `ON CONFLICT DO NOTHING` seul : `COPY` ne sait pas le faire, il faut une table temporaire, et le lot neuf est plus lent (2,7 s contre 2,1 s pour 100 000 lignes, [mesures](docs/donnees/modele-donnees.md#migrations)). La contrainte `UNIQUE (reference_origine)` (migration 003, Issue #84) reste le filet de sécurité de la base ; un verrou consultatif empêche en plus deux imports simultanés |
 | Table temporaire de transit | Aucune | Le rôle `triage_app` n'a pas le droit `TEMP` (la base n'est ouverte à personne d'autre que `CONNECT`) |
 | Jeux publics | Hors base, corpus d'entraînement en fichiers | Les importer avec une date et un client inventés : cela falsifierait les statistiques |
 

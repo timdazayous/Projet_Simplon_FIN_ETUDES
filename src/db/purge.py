@@ -6,7 +6,9 @@ Trois règles, issues des « Règles de gestion » de docs/donnees/modele-donnee
    pseudonyme et ses tickets restent, pour les statistiques) ;
 2. le contenu original chiffré d'un message est supprimé 3 ans après la clôture de son ticket ;
 3. un compte utilisateur désactivé depuis plus d'un an est anonymisé (« Utilisateur supprimé
-   n° X ») : les décisions restent rattachées au compte anonyme.
+   n° X ») : les décisions restent rattachées au compte anonyme ;
+4. un jeton de rafraîchissement expiré depuis plus de 30 jours est supprimé (Issue #86) ;
+5. une ligne du journal des accès aux identités de plus d'un an est supprimée (Issue #86).
 
 Le résultat ne contient que des compteurs : aucun contenu, aucune identité.
 """
@@ -45,6 +47,16 @@ _USER_FILTER = """
       AND u.courriel_pro <> 'Utilisateur supprimé n° ' || u.id_utilisateur
 """
 
+_TOKEN_FILTER = """
+    FROM jeton_rafraichissement j
+    WHERE j.date_expiration < %(now)s::timestamptz - interval '30 days'
+"""
+
+_ACCESS_LOG_FILTER = """
+    FROM journal_acces_identite a
+    WHERE a.date < %(now)s::timestamptz - interval '1 year'
+"""
+
 # (compteur, filtre, instruction de purge). Chaque instruction réutilise le même filtre que le
 # comptage du mode --dry-run : ce que l'on annonce est exactement ce que l'on modifie.
 _RULES = (
@@ -64,6 +76,16 @@ _RULES = (
         "UPDATE utilisateur SET nom_affiche = 'Utilisateur supprimé n° ' || id_utilisateur, "
         "courriel_pro = 'Utilisateur supprimé n° ' || id_utilisateur, mot_de_passe_hache = '' "
         "WHERE id_utilisateur IN (SELECT u.id_utilisateur {filter})",
+    ),
+    (
+        "jetons_supprimes",
+        _TOKEN_FILTER,
+        "DELETE FROM jeton_rafraichissement WHERE id_jeton IN (SELECT j.id_jeton {filter})",
+    ),
+    (
+        "acces_identite_supprimes",
+        _ACCESS_LOG_FILTER,
+        "DELETE FROM journal_acces_identite WHERE id_acces IN (SELECT a.id_acces {filter})",
     ),
 )
 
