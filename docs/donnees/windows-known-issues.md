@@ -198,6 +198,9 @@ On ne devine jamais une date. Le format ISO est inchangé.
 
 - Scraper les pages `en-us` : change la source et la langue des textes.
 - Toujours lire en jour/mois : enregistrerait une date fausse, sans alerte, le jour où Microsoft écrit à l'américaine.
+- Déduire le format de la langue de la page : la langue donne la convention attendue, pas celle du champ. La date fautive est justement une exception à la convention de la page, qui écrit toutes ses autres dates en ISO. Écarté pour la même raison : risque d'erreur silencieuse.
+
+**Piste d'évolution** (décidée avec le développeur le 1ᵉʳ décembre 2026) : en cas de date ambiguë, lire la date du même problème sur la page anglaise (`en-us`), qui l'affiche en ISO, au lieu de s'arrêter. C'est ce qui a été fait à la main pendant le diagnostic. Coût : des requêtes en plus et un rapprochement des problèmes par identifiant entre les deux langues. Non codé tant qu'aucun cas ambigu ne s'est produit.
 
 **Fichier partiel.** Corrigé du côté de l'agrégation : une source dont le rapport indique un échec est traitée comme absente (voir `docs/donnees/agregation.md`, « Source en échec »).
 
