@@ -71,7 +71,7 @@ Plus : clés dans `.env` uniquement, rôles PostgreSQL séparés (application / 
 
 **Corpus** (assemblé le 2026-11-03, PR #49) : 6 000 messages (2 882 publics traduits, 3 118 générés, soit 52 %), soit 5 105 en entraînement et 895 en validation (stratifié, quasi-doublons du même côté) ; 457 tickets réels tasksource découpés en **319 de test et 138 de réglage** (#54, PR #56 ; catégories de moins de 20 vrais tickets entièrement au test ; score indicatif pour `security` et `workstation`) ; convention unique de balises (`src/data/tags.py`) ; test généré de 180 tickets (`backup`, `procurement`, `admin_billing`, optimiste) ; 50 tickets relus par le développeur (94 % d'accord, jeu de référence humain hors dépôt) ; 1 500 alertes générées. `scripts/assemble_corpus.py` les produit dans `data/processed/corpus/`. **Écart important** : un modèle simple obtient un macro-F1 de 0,89 en validation contre 0,30 sur les vrais tickets ; ne jamais annoncer le score de validation ; suite dans #50. Traduction OPUS-MT sur CPU. Aucun jeu de données dans le dépôt. Plan B ponctuel : Kaggle / Colab (données publiques, notebook versionné), jamais pour le modèle livré. Voir `docs/donnees/corpus.md`.
 
-**Stack** : Python 3.12 (uv), FastAPI, PostgreSQL + pgvector, PySpark / Spark SQL sur Parquet (dans Docker), DVC, MLflow, Evidently, pytest, GitHub Actions, Prometheus + Grafana, Loki, **React** pour le front.
+**Stack** : Python 3.12 (uv), FastAPI, PostgreSQL 18 (modèle Merise : `docs/donnees/modele-donnees.md` ; pgvector écarté, piste d’évolution), PySpark / Spark SQL sur Parquet (dans Docker), DVC, MLflow, Evidently, pytest, GitHub Actions, Prometheus + Grafana, Loki, **React** pour le front.
 
 ## Décisions encore ouvertes
 
