@@ -76,7 +76,10 @@ def main() -> int:
     )
     for name, source in report.sources.items():
         if source.status == "absent":
-            print(f"{name:26} ABSENTE")
+            reason = (
+                f" (extraction en échec : {source.failed_status})" if source.failed_status else ""
+            )
+            print(f"{name:26} ABSENTE{reason}")
             continue
         dropped = sum(source.discarded.values())
         print(f"{name:26} {source.read:>8} lus, {source.kept:>8} gardés, {dropped:>6} écartés")
@@ -84,7 +87,8 @@ def main() -> int:
         f"{report.tickets_written} enregistrements écrits, "
         f"{report.products.get('tickets_with_product', 0)} rattachés à un produit, "
         f"{report.product_rows_written} lignes de référentiel, "
-        f"sources absentes : {report.missing_sources or 'aucune'}, {report.duration_seconds} s"
+        f"sources absentes : {report.missing_sources or 'aucune'}, "
+        f"dont en échec : {report.failed_sources or 'aucune'}, {report.duration_seconds} s"
     )
     if report.error:
         print(f"Erreur : {report.error}")

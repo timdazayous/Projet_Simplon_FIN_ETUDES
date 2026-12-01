@@ -387,6 +387,51 @@ def test_require_all_stops_before_writing(tmp_path):
     assert (tmp_path / "out" / "aggregation_report.json").exists()
 
 
+def write_report(directory: Path, content: dict | str) -> None:
+    text = content if isinstance(content, str) else json.dumps(content)
+    (directory / "report.json").write_text(text, encoding="utf-8")
+
+
+def test_source_with_failed_extraction_is_treated_as_absent(tmp_path):
+    # Issue #73: a stopped scraping leaves a partial file and a report with a failure status.
+    data = tmp_path / "data"
+    build_raw(data, with_issues=True)
+    write_report(data / "raw" / "windows_known_issues", {"status": "format_changed"})
+    report = run(data, tmp_path / "out")
+    assert "windows_known_issues" in report.missing_sources
+    assert report.failed_sources == {"windows_known_issues": "format_changed"}
+    source = report.sources["windows_known_issues"]
+    assert (source.status, source.failed_status, source.kept) == ("absent", "format_changed", 0)
+    assert report.exit_code() == EXIT_MISSING_SOURCES
+    assert "scraping" in report.missing_types
+    saved = json.loads((tmp_path / "out" / "aggregation_report.json").read_text("utf-8"))
+    assert saved["failed_sources"] == {"windows_known_issues": "format_changed"}
+
+
+def test_require_all_stops_on_failed_source(tmp_path):
+    data = tmp_path / "data"
+    build_raw(data, with_bigdata=True, with_issues=True, with_public=True)
+    for name in ("customer_support", "it_support"):
+        write_jsonl(data / "raw" / "public" / f"{name}_fr.jsonl", [])
+    ok = run(data, tmp_path / "ok", require_all=True)
+    assert ok.exit_code() != EXIT_REQUIRED and not ok.failed_sources
+    write_report(data / "raw" / "windows_known_issues", {"status": "format_changed"})
+    report = run(data, tmp_path / "out", require_all=True)
+    assert report.exit_code() == EXIT_REQUIRED
+    assert report.missing_types == ["scraping"]
+    assert not (tmp_path / "out" / "tickets.parquet").exists()
+
+
+@pytest.mark.parametrize("content", [{"status": "ok"}, {"requests": 3}, "not json", "[1]"])
+def test_report_without_failure_keeps_the_source(tmp_path, content):
+    data = tmp_path / "data"
+    build_raw(data, with_issues=True)
+    write_report(data / "raw" / "windows_known_issues", content)
+    report = run(data, tmp_path / "out")
+    assert report.sources["windows_known_issues"].status == "read"
+    assert report.failed_sources == {}
+
+
 def test_no_ticket_source_at_all(tmp_path):
     write_jsonl(tmp_path / "data" / "raw" / "eol" / "products.jsonl", EOL)
     report = run(tmp_path / "data", tmp_path / "out")

@@ -226,6 +226,37 @@ def test_both_date_time_formats_and_bad_ones():
             parse_pt_datetime(bad)
 
 
+def test_iso_format_is_unchanged_with_comma_or_h_separators():
+    assert parse_pt_datetime("2026-11-23, 18:35 PT") == "2026-11-24T02:35:00Z"
+    assert parse_pt_datetime("2026-11-23 18h35 PT") == "2026-11-24T02:35:00Z"
+
+
+def test_slash_date_identical_in_both_readings_is_accepted():
+    # 11/11: day/month and month/day give the same date (Issue #73).
+    assert parse_pt_datetime("11/11/2026, 15:11 PT") == "2026-11-11T23:11:00Z"
+    assert parse_pt_datetime("11/11/2026 15h11 PT") == "2026-11-11T23:11:00Z"
+
+
+def test_slash_date_with_one_valid_reading_is_accepted():
+    # 25/11: only day/month is a valid date.
+    assert parse_pt_datetime("25/11/2026, 15:11 PT") == "2026-11-25T23:11:00Z"
+    # 11/25: only month/day is valid.
+    assert parse_pt_datetime("11/25/2026, 15:11 PT") == "2026-11-25T23:11:00Z"
+
+
+def test_ambiguous_slash_date_stops_with_an_explicit_message():
+    with pytest.raises(PageFormatError, match="ambiguë"):
+        parse_pt_datetime("05/11/2026, 15:11 PT")
+
+
+@pytest.mark.parametrize(
+    "bad", ["31/02/2026, 15:11 PT", "13/13/2026, 15:11 PT", "11/11/2026, 25:11 PT"]
+)
+def test_invalid_slash_date_is_refused(bad):
+    with pytest.raises(PageFormatError):
+        parse_pt_datetime(bad)
+
+
 @pytest.mark.parametrize(
     "mutate",
     [

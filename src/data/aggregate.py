@@ -142,6 +142,7 @@ class SourceSpec:
     detect_names: bool = False  # run the name detector (texts of real origin)
     label_origin: str | None = None
     mapping_key: str | None = None  # entry of config/public_label_mapping.yaml
+    report_file: str | None = None  # execution report next to the data (Issue #73), if any
 
 
 # Priority order: the first source keeps a text that several sources hold.
@@ -214,9 +215,15 @@ TICKET_SOURCES: tuple[SourceSpec, ...] = (
     ),
 )
 REFERENCE_SOURCES: tuple[SourceSpec, ...] = (
-    SourceSpec("eol", "api", "products", "eol/products.jsonl"),
-    SourceSpec("certfr", "api", "products", "certfr/avis.jsonl"),
-    SourceSpec("windows_known_issues", "scraping", "products", "windows_known_issues/issues.jsonl"),
+    SourceSpec("eol", "api", "products", "eol/products.jsonl", report_file="report.json"),
+    SourceSpec("certfr", "api", "products", "certfr/avis.jsonl", report_file="report.json"),
+    SourceSpec(
+        "windows_known_issues",
+        "scraping",
+        "products",
+        "windows_known_issues/issues.jsonl",
+        report_file="report.json",
+    ),
 )
 # The five types of sources of the specification (the generator is an extra, never required).
 REQUIRED_TYPES = ("file", "api", "database", "scraping", "bigdata")
@@ -229,6 +236,9 @@ class SourceReport:
     source_type: str = ""
     path: str = ""
     status: str = "absent"  # read | absent | empty
+    # Status written by the extraction script when it did not finish well (Issue #73): the file
+    # is then treated as absent. ``None`` when the source has no report or no failure.
+    failed_status: str | None = None
     read: int = 0
     kept: int = 0
     discarded: dict[str, int] = field(default_factory=dict)  # by reason
@@ -246,6 +256,7 @@ class AggregationReport:
     names: str = "full"
     sources: dict[str, SourceReport] = field(default_factory=dict)
     missing_sources: list[str] = field(default_factory=list)
+    failed_sources: dict[str, str] = field(default_factory=dict)  # name -> status of the report
     missing_types: list[str] = field(default_factory=list)
     tickets_read: int = 0
     tickets_written: int = 0
@@ -1006,6 +1017,25 @@ def run_aggregation(
     return report
 
 
+def extraction_failure(path: Path, spec: SourceSpec) -> str | None:
+    """Status of a failed extraction, read in the report next to the data; ``None`` otherwise.
+
+    Every extraction script writes its report even when it stops, and the data file left by a
+    stopped run is partial. A report without a ``status`` field, a missing or unreadable report
+    keeps the previous behaviour (the file is read). Only the status is read, never other fields.
+    """
+    if spec.report_file is None:
+        return None
+    try:
+        content = json.loads((path.parent / spec.report_file).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    status = content.get("status") if isinstance(content, dict) else None
+    if isinstance(status, str) and status != "ok":
+        return status
+    return None
+
+
 def _run(
     data_dir: Path,
     output_dir: Path,
@@ -1024,10 +1054,16 @@ def _run(
     for spec in (*TICKET_SOURCES, *REFERENCE_SOURCES):
         path = raw / spec.relative_path
         exists = path.is_dir() if spec.source_type == "bigdata" else path.is_file()
+        failed = extraction_failure(path, spec) if exists else None
+        if failed:
+            exists = False
+            report.failed_sources[spec.name] = failed
+            logger.warning("Source en échec, traitée comme absente : %s (%s)", spec.name, failed)
         report.sources[spec.name] = SourceReport(
             source_type=spec.source_type,
             path=f"raw/{spec.relative_path}",
             status="read" if exists else "absent",
+            failed_status=failed,
         )
         if exists:
             present_types.add(spec.source_type)
