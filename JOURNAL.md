@@ -342,3 +342,18 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 - **Mesures** : essai à blanc de 5 000 tickets en 1,0 s ; import complet en 41,4 s (environ 9 250 tickets par seconde), 312 Mo au plus. Lancé par le développeur.
 - **Piège relevé par l'agent** : la doc des tests de #76 pointait vers le port de la vraie base. Les rôles `triage_*` sont communs au serveur et les tests changent leur mot de passe. Doc corrigée vers un conteneur jetable (port 5544).
 - **Idée du développeur** : publier les synthèses de veille dans la base de connaissances de GLPI, pour montrer la veille aux clients (#85, optionnel).
+
+## 2026-12-01 — API de données : socle, comptes et authentification
+**Type** : décision
+**Contexte** : C5 demande une API REST sécurisée (OWASP API Top 10, dont l'autorisation au niveau objet), documentée en OpenAPI, et un accès direct à la base documenté. Travail découpé en deux Issues : le socle (#86, avec la contrainte d'unicité de #84) puis les endpoints de données (#87).
+**Choix / Cause** (décisions du développeur, PR #88 codée par un agent, relue par Opus) :
+- **U** : API en lecture seule pour les données (tickets, clients, référentiels, statistiques) ; les écritures viendront avec C9 et E4.
+- **V** : comptes **client** (comme le profil Self-Service de GLPI), qui ne voient que les tickets de leur entreprise : démonstration concrète d'OWASP API1. Rôles internes : technicien, responsable (identités, chaque lecture journalisée), administrateur.
+- **W** : JWT comme le TP `Securite_JWT` : jeton d'accès de 15 minutes, rafraîchissement de 7 jours avec rotation et révocation de la session en cas de réutilisation, HS256 à algorithme imposé, Argon2id, 5 essais par minute sur `/token`, anti-énumération par haché leurre. Alternative écartée : clé d'API, sans expiration et inutilisable pour le front.
+- **X** : SQLAlchemy 2.0 en ORM, contre la recommandation d'Opus (SQL écrit à la main), pour l'usage en entreprise. Les tables restent créées par les scripts SQL, seule source du schéma ; un test vérifie que les classes correspondent à la base ; paramètres jamais journalisés.
+- **Y** : jetons supprimés 30 jours après expiration, journal des accès aux identités conservé 1 an.
+- **Migrations** : suivies dans `migration_jouee`, jouées une seule fois. L'import garde sa lecture préalable des références (0,06 s pour 100 000) ; la contrainte `UNIQUE` sert de filet de sécurité.
+**Raison / Résolution** :
+- **Correction d'Opus** : FastAPI 0.165 et Uvicorn 0.55 publiées depuis moins de deux semaines, bornées à 0.163 et 0.54.
+- **Sur la base du poste** (lancé par le développeur) : contrôle des doublons à 0, migrations 003 et 004 jouées en 3,4 s sans toucher aux données, 34 tables, 5 comptes de démonstration (mots de passe dans son gestionnaire).
+- **Défaut mineur relevé** : `init_database.py` journalise « 001 jouée » juste après « 001 inscrite sans être rejouée ». Corrigé dans #87.
