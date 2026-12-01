@@ -40,7 +40,7 @@ Le backlog et les sprints sont suivis dans le [GitHub Project](https://github.co
 | Scraping | Problèmes connus de Windows | `scripts/fetch_windows_issues.py` | [windows-known-issues.md](docs/donnees/windows-known-issues.md) |
 | Big data | Historique d'environ 500 000 tickets en Parquet, lu par Spark | `scripts/build_history.py`, `scripts/extract_bigdata.py` | [bigdata.md](docs/donnees/bigdata.md) |
 
-`scripts/aggregate.py` réunit ensuite les sources en un seul jeu ([agregation.md](docs/donnees/agregation.md)). Les noms de personnes sont masqués avant tout traitement ([masquage-noms.md](docs/donnees/masquage-noms.md)). Aucune donnée n'est versionnée dans Git.
+`scripts/aggregate.py` réunit ensuite les sources en un seul jeu ([agregation.md](docs/donnees/agregation.md)). Les noms de personnes sont masqués avant tout traitement ([masquage-noms.md](docs/donnees/masquage-noms.md)). `scripts/import_aggregated.py` charge ce jeu dans PostgreSQL, avec des identités fictives chiffrées : voir [IMPORT.md](IMPORT.md). Aucune donnée n'est versionnée dans Git.
 
 ## Structure du dépôt
 

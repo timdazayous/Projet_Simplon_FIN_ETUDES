@@ -12,7 +12,7 @@ Cette page décrit le script qui rassemble les sources du projet en **un seul je
 - Chaque écart est **compté par motif** dans `aggregation_report.json` : entrées écartées, formats corrigés, étiquettes vidées, éléments masqués.
 - Le masquage des données personnelles est **rejoué sur tous les textes** avant l'écriture. Aucun texte de ticket n'apparaît dans les journaux ni dans le rapport.
 - Les produits cités dans les tickets sont reconnus, puis rattachés à leur fin de support, aux avis récents du CERT-FR et aux problèmes connus de Windows.
-- Les 39 tests (`tests/test_aggregate.py`) utilisent des fixtures écrites à la main.
+- Les 47 tests (`tests/test_aggregate.py`) utilisent des fixtures écrites à la main.
 
 ## Entrées et sorties
 
@@ -117,6 +117,11 @@ La mémoire reste constante : les lignes sont lues une à une (ou par lots de 20
 | `product_eol` | Pour chaque produit avec une version reconnue : `{product, version, end_of_support, eol_reached}` |
 | `security_advisories` | Références des avis récents du CERT-FR (au plus 5) |
 | `known_issues` | Identifiants des problèmes connus de Windows encore ouverts (au plus 5) |
+| `client_ref` | Client du ticket, **tel que la source le donne** : `C001` à `C060` (historique, générateur) ou nom de l'entité GLPI ; vide pour les jeux publics (Issue #82) |
+| `status` | Statut d'origine, **non converti** : `open` ou `resolved` (historique), numéro du statut GLPI en texte (`"1"` = nouveau) ; vide pour le générateur et les jeux publics (Issue #82) |
+| `resolved_at` | Date UTC de résolution ; vide si le ticket est ouvert ou si la source ne la fournit pas (historique seulement ; Issue #82) |
+
+Les trois derniers champs sont facultatifs et servent à l'import en base ([IMPORT.md](https://github.com/timdazayous/Projet_Simplon_FIN_ETUDES/blob/main/IMPORT.md)). L'agrégat les copie sans les interpréter : la correspondance avec la liste fixe des statuts de la base et avec les clients est faite par l'import, qui connaît la base. Une date de résolution illisible devient vide et est comptée dans le rapport (`resolved_at_invalid_date`). Un agrégat produit avant l'Issue #82 n'a pas ces colonnes : l'import le refuse et demande de relancer l'agrégation.
 
 ## Rattachement des produits
 
