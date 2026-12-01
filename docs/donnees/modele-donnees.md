@@ -85,7 +85,7 @@ flowchart LR
     VERSION_MODELE["<b>VERSION DU MODÈLE</b><br/><u>id_version</u><br/>numero<br/>algorithme<br/>date_entrainement<br/>id_run_mlflow<br/>empreinte_donnees<br/>macro_f1_test<br/>seuil_confiance<br/>statut"]
     PROPOSITION["<b>PROPOSITION DE PRIORITÉ</b><br/><u>id_proposition</u><br/>date<br/>echeance_detectee<br/>justification<br/>fournisseur<br/>modele_llm<br/>jetons_entree<br/>jetons_sortie<br/>duree_ms"]
     DECISION["<b>DÉCISION</b><br/><u>id_decision</u><br/>date<br/>action<br/>commentaire [masqué]"]
-    UTILISATEUR["<b>UTILISATEUR</b><br/><u>id_utilisateur</u><br/>courriel_pro<br/>nom_affiche<br/>mot_de_passe_hache<br/>role<br/>actif<br/>derniere_connexion"]
+    UTILISATEUR["<b>UTILISATEUR</b><br/><u>id_utilisateur</u><br/>courriel_pro<br/>nom_affiche<br/>mot_de_passe_hache<br/>role<br/>actif<br/>date_desactivation<br/>derniere_connexion"]
     EQUIPE["<b>ÉQUIPE</b><br/>(voir schéma 3)"]
 
     A11(["11. reçoit"])
@@ -273,7 +273,7 @@ Ces règles ne se lisent pas toutes sur les schémas. Elles seront appliquées p
 | Une alerte qui revient avec la même clé de corrélation, sur un ticket encore ouvert, ajoute un événement au lieu de créer un ticket | Traitement d'import |
 | L'identité d'un demandeur est supprimée **3 ans après son dernier ticket**. Le demandeur, son pseudonyme et ses tickets restent | Script de purge mensuel |
 | Le contenu original chiffré des messages est supprimé avec la même règle de 3 ans | Script de purge mensuel |
-| Le compte d'un utilisateur qui part est **désactivé** le jour du départ, puis **anonymisé un an après** (« Utilisateur supprimé n° X »). Ses décisions restent rattachées au compte anonyme | Procédure de départ et script de purge |
+| Le compte d'un utilisateur qui part est **désactivé** le jour du départ, puis **anonymisé un an après** (« Utilisateur supprimé n° X »), d'après sa `date_desactivation`. Ses décisions restent rattachées au compte anonyme | Procédure de départ et script de purge |
 | Les secrets collés dans un ticket ne sont **jamais stockés**, même chiffrés | Masquage à l'import |
 | L'échéance d'un ticket est calculée à l'ouverture (date + délai du SLA) puis **figée** : un changement de contrat ne modifie pas ce qui a été promis | Traitement d'import |
 | Les règles de routage ont un ordre unique | Contrainte `UNIQUE` |
@@ -479,6 +479,7 @@ erDiagram
         TEXT mot_de_passe_hache "Argon2id"
         TEXT role
         BOOLEAN actif
+        TIMESTAMPTZ date_desactivation "facultatif"
         TIMESTAMPTZ derniere_connexion
         TEXT code_equipe FK "facultatif"
     }
