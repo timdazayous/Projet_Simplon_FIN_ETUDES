@@ -329,3 +329,16 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 - **Alternative écartée** : se fier à la langue de la page, car Microsoft mélange les formats sur une même page traduite. Piste d'évolution : lire la page `en-us`.
 - **Source en échec traitée comme absente** : tout statut autre que `ok` dans `report.json` (y compris `partial`) exclut la source, et `--require-all` fait échouer l'agrégation.
 - **Vérification** : relance par le développeur, 7 pages, 17 problèmes, statut `ok`. Agrégation `--require-all` : 5 sources présentes, aucune en échec, 391 953 enregistrements.
+
+## 2026-12-01 — Import des données en base et chiffrement des identités
+**Type** : décision
+**Contexte** : C4 demande un script d'import fonctionnel, documenté à la racine du dépôt, dans une base conforme au RGPD. La base (#76) était vide ; l'agrégat ne portait ni le client, ni le statut, ni la date de résolution.
+**Choix / Cause** (Issue #82, PR #83, codée par un agent, relue par Opus et le développeur) :
+- **Tickets importés** : seuls les tickets du MSP (historique, générateur, GLPI : 383 023). Les 8 930 tickets des jeux publics, sans date ni client, restent un corpus d'entraînement. Alternatives écartées : inventer une date et un client (données fausses en base) ; importer GLPI et le générateur seulement (base presque vide pour l'API).
+- **Chiffrement** : AES-256-GCM dans l'application, nonce aléatoire, données associées (colonne et pseudonyme) qui empêchent de recopier un chiffré dans une autre ligne. Les identités, absentes des données réelles par construction, sont fictives et marquées comme telles (domaine `.test`, numéros réservés). Alternative écartée : laisser les tables chiffrées vides, sans rien à montrer.
+- **Statuts de l'historique** : `resolved` devient `clos`, `open` devient `en_cours` (validé par le développeur). Les tickets terminés depuis jusqu'à 3 ans entrent dans la purge.
+- **Insertion** : `COPY` par lots de 20 000, une transaction par lot, rejeu par lecture des références existantes et verrou consultatif. Contrainte `UNIQUE` en base reportée à une migration (#84, décision du développeur).
+**Raison / Résolution** :
+- **Mesures** : essai à blanc de 5 000 tickets en 1,0 s ; import complet en 41,4 s (environ 9 250 tickets par seconde), 312 Mo au plus. Lancé par le développeur.
+- **Piège relevé par l'agent** : la doc des tests de #76 pointait vers le port de la vraie base. Les rôles `triage_*` sont communs au serveur et les tests changent leur mot de passe. Doc corrigée vers un conteneur jetable (port 5544).
+- **Idée du développeur** : publier les synthèses de veille dans la base de connaissances de GLPI, pour montrer la veille aux clients (#85, optionnel).

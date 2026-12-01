@@ -171,7 +171,27 @@ Mesurées le 1ᵉʳ décembre 2026 sur le poste de développement, PostgreSQL 18
 | `execute_values`, pages de 1 000 | 11,3 s (environ 5 300 tickets par seconde) | 155 Mo |
 | Rejeu (tout est déjà en base) | 1,2 s | |
 
-La durée comprend les référentiels, les clients, les demandeurs et le chiffrement des 360 identités. La mémoire est plate : seuls un lot de 20 000 lignes et l'ensemble des références existantes sont en mémoire. Estimation pour les 383 000 tickets : de une à deux minutes. **La mesure sur le jeu complet reste à faire et à noter ici** (critère « mesuré sur le jeu complet »).
+La durée comprend les référentiels, les clients, les demandeurs et le chiffrement des 360 identités. La mémoire est plate : seuls un lot de 20 000 lignes et l'ensemble des références existantes sont en mémoire. ### Import complet
+
+Mesuré le 1ᵉʳ décembre 2026 sur la base `triage` du poste (conteneur `triage-postgres`, 512 Mo), lancé par le développeur après l'agrégation avec les champs `client_ref`, `status` et `resolved_at` :
+
+| Étape | Durée | Mémoire du script au plus haut |
+|---|---|---|
+| Essai à blanc, `--dry-run --limit 5000` | 1,0 s | 181 Mo |
+| Import complet, 383 023 tickets | 41,4 s (environ 9 250 tickets par seconde) | 312 Mo |
+
+| Table | Lignes importées |
+|---|---|
+| `ticket` et `evenement` | 383 023 chacune (379 317 de l'historique, 3 406 du générateur, 300 de GLPI) |
+| `ticket_produit` | 17 213 |
+| `produit`, `version_produit` | 23 et 524 |
+| `avis_securite` | 226 (237 lignes dans l'agrégat : un avis qui touche deux produits y figure deux fois) |
+| `probleme_connu`, `probleme_version` | 6 et 14 (l'agrégat ne garde que les problèmes encore ouverts : 6 sur les 17 lus) |
+| `client`, `demandeur`, `identite_demandeur` | 60, 360, 360 (identités fictives, chiffrées) |
+
+Le débit est meilleur que sur l'échantillon, car le coût fixe (référentiels, clients, chiffrement des identités) est réparti sur plus de lignes. Les 8 930 tickets des jeux publics ne sont pas importés (décision du 1ᵉʳ décembre 2026 : ils restent un corpus d'entraînement).
+
+La preuve du chiffrement (`scripts/show_encrypted_identity.py`) affiche, pour un demandeur fictif, les octets chiffrés lus en base puis les valeurs déchiffrées par l'application avec la clé de `.env`.
 
 ## Remise à zéro
 
