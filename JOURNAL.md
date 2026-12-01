@@ -306,3 +306,14 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 - règles de routage en base, chargées depuis `config/taxonomy.yaml` dans un seul sens ;
 - chiffrement dans l'application Python (AES-GCM), pas dans PostgreSQL.
 **Raison / Résolution** : chaque choix est noté avec son alternative écartée sur la page. pgvector n'est pas installé : la recherche de cas similaires a été écartée le 23 octobre, et le référentiel n'exige pas de base vectorielle (vérifié dans les quatre PDF). Il reste une piste d'évolution. Le script SQL et le service PostgreSQL feront l'objet d'une Issue.
+
+## 2026-12-01 — Base PostgreSQL et registre des traitements
+**Type** : décision
+**Contexte** : C4 demande le MPD intégré à la création de la base, une installation reproductible, un registre des traitements et des procédures de tri avec leur fréquence. Deux Issues confiées à des agents : #76 (base) et #78 (registre).
+**Choix / Cause** :
+- **Base** (PR #77) : `postgres:18.6`, épinglé, publié depuis plus de deux semaines. 31 tables créées en 0,14 s dans un conteneur neuf, rejeu sans effet. Trois rôles : propriétaire, application, lecture seule (sans identités, sans textes originaux, sans mots de passe hachés). Taxonomie et routage chargés depuis le YAML, de façon idempotente. Purge mensuelle avec `--dry-run`. 27 tests contre un vrai PostgreSQL, en CI comme en local.
+- **Validé par le développeur** : les listes de valeurs (statuts, actions, rôles) et les SLA fictifs (`config/contracts.yaml`). Purge du texte original : 3 ans après la clôture du ticket.
+- **Registre** (PR #79) : 6 traitements, avec les bases légales en hypothèses argumentées (le MSP est sous-traitant de ses clients pour les tickets, responsable de traitement pour ses techniciens), les procédures de tri et les points ouverts.
+**Raison / Résolution** :
+- **Groq** : sources officielles vérifiées par Opus. Pas de conservation par défaut, journaux de 30 jours au plus en cas de panne ou d'abus, Zero Data Retention disponible, stockage aux États-Unis, clauses types de l'UE (module 3 pour le MSP, corrigé à la relecture). Rien ne dit si le contrat couvre l'offre gratuite : à vérifier, et Zero Data Retention à activer, avant tout envoi réel.
+- **Constat de terrain du développeur** : les tickets résolus ne sont presque jamais clos, et des demandeurs sans ticket restent indéfiniment en base. La première purge les ratait : Issue #80, avec les durées de conservation manquantes.
