@@ -130,7 +130,7 @@ Le détail figure dans la page de la source, publiée avec #42.
 | Stockage | Fichiers Parquet **partitionnés par mois** (`data/bigdata/tickets/month=AAAA-MM/`) |
 | Traitement | **PySpark** et **Spark SQL** dans un conteneur Docker, comme dans le TP de formation |
 | Requêtes | Agrégations par période, catégorie et client ; documentation des optimisations pour C2 : filtre sur la partition, projection des seules colonnes utiles, filtres poussés jusqu'au format Parquet |
-| Contraintes | Poste sans GPU, 15 Go de RAM : mémoire de Spark limitée et volume calibré sur une mesure. **Volume fixé le 30 novembre 2026 : environ 500 000 tickets de 2024 à 2026** (voir [Historique big data](bigdata.md)) |
+| Contraintes | Poste sans GPU, 15 Go de RAM : mémoire de Spark limitée et volume calibré sur une mesure. **Volume fixé le 30 novembre 2026 : environ 500 000 tickets, de décembre 2023 à novembre 2026** (voir [Historique big data](bigdata.md)) |
 | Sortie | Tables d'agrégats en Parquet, et extraits vers le jeu agrégé |
 
 ## Agrégation en un jeu de données brutes unique (C3)
@@ -182,7 +182,7 @@ Règles d'homogénéisation :
 | Source 4 : scraping des problèmes connus de Windows | — | #45 (terminée) |
 | Injection des tickets générés dans GLPI (API v2) | Premier démarrage de GLPI | #52 (réalisée, 300 tickets injectés ; voir [GLPI](../glpi.md)) |
 | Source 3 : extraction SQL de GLPI | Injection | #53 (réalisée ; essai réel effectué sur 300 tickets, voir [Extraction SQL](glpi-extraction-sql.md)) |
-| Source 5 : historique Parquet et Spark SQL | Décision sur le volume (prise) | #62 et #63 (réalisées sur 20 000 tickets ; génération complète à faire, voir [Historique big data](bigdata.md)) |
+| Source 5 : historique Parquet et Spark SQL | Décision sur le volume (prise) | #62 et #63 (réalisées ; génération complète de 500 000 tickets et mesures le 30 novembre 2026, voir [Historique big data](bigdata.md)) |
 | Agrégation en un jeu unique | Les cinq sources | #71 (réalisée ; essai réel sur les sources présentes, voir [Agrégation](agregation.md)) |
 
 ## Décisions et points restant ouverts

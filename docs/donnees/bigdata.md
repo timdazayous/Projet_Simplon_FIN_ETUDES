@@ -1,8 +1,10 @@
 # Source big data : historique de tickets en Parquet et Spark SQL
 
-Cette page décrit la 5ᵉ source du projet, de type **big data** : un historique d'environ **500 000 tickets** (3 ans, 2024 à 2026) stocké en Parquet partitionné et lu par PySpark dans Docker. Elle documente la génération, l'extraction (compétence C1), les requêtes Spark SQL et leurs optimisations (compétence C2). Le contexte d'ensemble est dans les [spécifications de l'extraction](specifications-extraction.md).
+Cette page décrit la 5ᵉ source du projet, de type **big data** : un historique d'environ **500 000 tickets** (3 ans, de décembre 2023 à novembre 2026) stocké en Parquet partitionné et lu par PySpark dans Docker. Elle documente la génération, l'extraction (compétence C1), les requêtes Spark SQL et leurs optimisations (compétence C2). Le contexte d'ensemble est dans les [spécifications de l'extraction](specifications-extraction.md).
 
-**Mesures : à lire d'abord.** Les mesures de cette page ont été prises sur un **petit volume de 20 000 tickets**, sur le poste du développeur (Windows, 15 Go de RAM dont une grande partie déjà occupée, pas de GPU). Elles valident le fonctionnement, pas les gains à 500 000 tickets. Les lignes « **à mesurer sur 500 000 tickets** » seront complétées lors de la génération complète, avec le développeur. Aucun chiffre n'est estimé.
+**Mesures : à lire d'abord.** Les mesures ont d'abord été prises sur un **petit volume de 20 000 tickets** pendant le développement, puis sur l'**historique complet de 500 000 tickets** le 30 novembre 2026, avec le développeur. Toutes ont été relevées sur son poste (Windows, 15 Go de RAM dont une grande partie déjà occupée, pas de GPU). Les deux colonnes sont gardées côte à côte : elles montrent ce que le volume change. Aucun chiffre n'est estimé.
+
+**Période** : la génération couvre les 36 derniers mois pleins, **du 1ᵉʳ décembre 2023 au 30 novembre 2026**. Une première génération allait jusqu'au 31 décembre 2026, ce qui créait environ 16 700 tickets datés dans le futur. Elle a été refaite sur la bonne période (une minute). Des mois pourront être ajoutés au fil du temps.
 
 ## Décision sur le volume
 
@@ -37,7 +39,7 @@ Prérequis : Docker Desktop, et `uv` pour la génération. Depuis la racine du d
 # 1. Génération de l'historique (dossier data/bigdata/, ignoré par Git)
 uv sync --group bigdata
 uv run --group bigdata python scripts/build_history.py --seed 42 --tickets 500000 \
-    --start 2024-01-01 --end 2026-12-31
+    --start 2023-12-01 --end 2026-11-30
 #    petit essai : --tickets 20000 --overwrite
 
 # 2. Extraction vers data/raw/bigdata/ (schéma commun)
@@ -87,7 +89,7 @@ Le générateur du projet (`src/data/generator.py`) est appelé **mois par mois*
 
 - **Reproductible** : même graine et mêmes options donnent les mêmes lignes. Le rapport `history_report.json` contient l'empreinte SHA-256 de chaque mois ; le test `test_same_seed_gives_same_rows` la compare entre deux générations.
 - **Une graine par mois** (dérivée de la graine générale et du mois) : sans cela, chaque mois répéterait exactement les mêmes tirages.
-- **Volume par mois** proportionnel au nombre de jours, avec une croissance de **1 % par mois** (option `--growth`) : le volume n'est pas plat, donc la requête d'évolution mensuelle a quelque chose à montrer. Pour 500 000 tickets : environ 11 800 tickets en janvier 2024, environ 16 700 en décembre 2026 (calcul du plan de génération, pas une mesure).
+- **Volume par mois** proportionnel au nombre de jours, avec une croissance de **1 % par mois** (option `--growth`) : le volume n'est pas plat, donc la requête d'évolution mensuelle a quelque chose à montrer. Mesuré sur 500 000 tickets : 11 820 tickets en décembre 2023, 16 204 en novembre 2026 (de 11 279 à 16 578 selon les mois).
 - **Identifiants** `GEN-H-0000001` à `GEN-H-0500000` : le préfixe `GEN-H` (historique) ne se confond pas avec `GEN-T` du corpus d'entraînement.
 - **Aucun nom fictif en clair** : sujets et corps passent par la convention de balises de `src/data/tags.py` (`[NAME]`, `[COMPANY]`, `[EMAIL]`…), comme le corpus (Issue #54). Les clients sont identifiés par `C001` à `C060` seulement. Un test vérifie qu'aucun prénom ni nom du générateur ne subsiste et qu'aucun `@` n'apparaît.
 - **Date de résolution synthétique** : le générateur n'en produit pas. Elle est tirée selon une loi log-normale dont la médiane dépend de la priorité (P1 : 2 h, P2 : 6 h, P3 : 24 h, P4 : 72 h) et du type (demande de service : × 1,5 ; information : × 0,5). 3 % des tickets restent ouverts. Ces délais sont **inventés** : la requête sur le délai médian sert à démontrer la technique, pas à décrire un vrai MSP.
@@ -118,21 +120,21 @@ Le générateur du projet (`src/data/generator.py`) est appelé **mois par mois*
 | **Groupes de lignes de 10 000** | Un fichier mensuel compte 1 à 2 groupes ; les statistiques min / max de chaque groupe permettent d'en ignorer un | Un seul groupe par fichier : le filtre poussé ne pourrait rien ignorer |
 | **Lignes triées par date de création** | Les statistiques min / max de `created_at` deviennent sélectives | Ordre aléatoire : chaque groupe couvrirait tout le mois |
 
-### Mesures de génération (20 000 tickets)
+### Mesures de génération
 
 | Mesure | Résultat sur 20 000 tickets | Sur 500 000 tickets |
 |---|---|---|
-| Durée de génération (36 mois) | 3,0 s, 3,2 s et 3,7 s sur trois exécutions (interne au script, hors démarrage de `uv`) | À mesurer sur 500 000 tickets |
-| Taille totale, ZSTD | 1 377 593 octets | À mesurer sur 500 000 tickets |
-| Taille par partition, ZSTD | 33 690 à 43 205 octets (473 à 670 tickets) | À mesurer sur 500 000 tickets |
-| Taille totale, Snappy | 2 212 637 octets | À mesurer sur 500 000 tickets |
-| Taille totale, gzip | 1 379 517 octets | À mesurer sur 500 000 tickets |
-| Taille totale, sans compression | 6 469 746 octets | À mesurer sur 500 000 tickets |
-| Mémoire du processus de génération (psutil, pic échantillonné après chaque mois) | environ 48 Mo | À mesurer sur 500 000 tickets (doit rester proche : un mois à la fois) |
-| RAM libre du poste avant / après | 1,71 Go / 1,70 Go (aucune consommation notable) | À mesurer sur 500 000 tickets |
-| Identifiants en double | 0 | À mesurer sur 500 000 tickets |
+| Durée de génération (36 mois) | 3,0 s, 3,2 s et 3,7 s sur trois exécutions (interne au script, hors démarrage de `uv`) | 59,8 s et 59,9 s sur deux exécutions (de 1,3 à 2 s par mois) ; 1 min 01 s avec le démarrage de `uv` |
+| Taille totale, ZSTD | 1 377 593 octets | **22 647 286 octets (22,6 Mo)**, environ 45 octets par ticket |
+| Taille par partition, ZSTD | 33 690 à 43 205 octets (473 à 670 tickets) | 513 541 à 749 246 octets (11 279 à 16 578 tickets) |
+| Taille totale, Snappy | 2 212 637 octets | 46 148 843 octets (2 fois ZSTD), 63,3 s |
+| Taille totale, gzip | 1 379 517 octets | 25 506 427 octets (13 % de plus que ZSTD), 70,9 s : plus lent pour un fichier plus gros |
+| Taille totale, sans compression | 6 469 746 octets | 150 253 010 octets (6,6 fois ZSTD), 63,8 s |
+| Mémoire du processus de génération (psutil, pic échantillonné après chaque mois) | environ 48 Mo | **112,9 Mo** : un mois à la fois, la mémoire ne suit pas le volume total |
+| RAM libre du poste avant / après | 1,71 Go / 1,70 Go (aucune consommation notable) | 3,81 Go / 3,81 Go |
+| Identifiants en double | 0 | 0 |
 
-Lecture : à ces tailles, les textes très répétitifs (modèles de phrases du générateur) se compressent fortement ; le taux d'un vrai historique serait plus faible. La taille sur 500 000 tickets sera relevée telle quelle.
+Lecture : à ces tailles, les textes très répétitifs (modèles de phrases du générateur) se compressent fortement ; le taux d'un vrai historique serait plus faible. Sur 500 000 tickets, ZSTD reste le meilleur compromis : le plus petit fichier et la génération la plus rapide.
 
 ## Extraction Spark (`scripts/extract_bigdata.py`)
 
@@ -162,17 +164,17 @@ Le rapport `extraction_report.json` ne contient que des compteurs :
 
 Un écart donne le code 6.
 
-### Mesures d'extraction (20 000 tickets)
+### Mesures d'extraction
 
 | Mesure | Résultat sur 20 000 tickets | Sur 500 000 tickets |
 |---|---|---|
-| Partitions lues / trouvées | 36 / 36, 0 vide | À mesurer sur 500 000 tickets |
-| Lignes lues, écrites, doublons | 20 000, 20 000, 0 ; cohérent avec la génération | À mesurer sur 500 000 tickets |
-| Durée totale | 31,7 s, dont démarrage de Spark 11,0 s, lecture et comptages 7,3 s, écriture 5,4 s | À mesurer sur 500 000 tickets |
-| RAM libre du poste, minimum pendant l'extraction | 1,43 Go (départ : 1,82 Go) | À mesurer sur 500 000 tickets |
-| RAM du conteneur | Limite de 3 Go, jamais atteinte (aucune erreur de mémoire) ; pic non relevé | À mesurer sur 500 000 tickets (`docker stats`) |
+| Partitions lues / trouvées | 36 / 36, 0 vide | 36 / 36, 0 vide |
+| Lignes lues, écrites, doublons | 20 000, 20 000, 0 ; cohérent avec la génération | 500 000, 500 000, 0 ; cohérent avec la génération |
+| Durée totale | 31,7 s, dont démarrage de Spark 11,0 s, lecture et comptages 7,3 s, écriture 5,4 s | 23,7 s, dont démarrage de Spark 6,5 s, lecture et comptages 5,2 s, écriture 7,8 s (25,2 s à la seconde exécution) |
+| RAM libre du poste, minimum pendant l'extraction | 1,43 Go (départ : 1,82 Go) | 2,64 Go (départ : 3,81 Go) |
+| RAM du conteneur | Limite de 3 Go, jamais atteinte (aucune erreur de mémoire) ; pic non relevé | Pic de **796 Mo** (`docker stats`, une mesure par seconde), loin de la limite de 3 Go |
 
-À ces volumes, la durée est dominée par le démarrage de Spark, pas par les données.
+À 20 000 tickets, la durée est dominée par le démarrage de Spark. À 500 000 tickets, elle reste du même ordre (les écarts de démarrage viennent de la charge du poste) : 25 fois plus de lignes ne coûtent que quelques secondes de lecture et d'écriture.
 
 ## Requêtes Spark SQL (`sql/bigdata/`)
 
@@ -248,7 +250,15 @@ Aperçu, pour vérifier que les requêtes répondent à leur besoin (valeurs de 
 | `load_by_contract` | 3 lignes : essential 7,49, standard 8,4 et premium 6,9 tickets par poste |
 | `monthly_trend` | 432 lignes (12 catégories × 36 mois), premier mois à `NULL` |
 
-Sur 500 000 tickets : **à mesurer sur 500 000 tickets** (durée de chaque requête).
+Sur 500 000 tickets (30 novembre 2026), chaque requête dure entre **1,1 et 3,4 s** :
+
+| Requête | Lignes | Durée | Aperçu |
+|---|---|---|---|
+| `monthly_volume` | 1 296 | 1,10 s | 36 mois × 12 catégories × 3 types |
+| `top_clients` | 10 | 1,13 s | Le premier client (C019) compte 8 558 tickets (P1 : 446, P2 : 1 704, P3 : 3 987, P4 : 2 421) |
+| `resolution_median` | 22 | 3,36 s | Médianes P1 de 1,9 à 2,0 h selon l'équipe |
+| `load_by_contract` | 3 | 2,99 s | essential 189,6, premium 170,9 et standard 207,8 tickets par poste sur 3 ans |
+| `monthly_trend` | 432 | 1,83 s | 12 catégories × 36 mois |
 
 ## Optimisations mesurées
 
@@ -268,16 +278,19 @@ RAM libre minimale pendant ce benchmark : **0,88 Go**, sous le seuil de 1 Go fix
 
 **À retenir honnêtement** : à 20 000 tickets, seul l'élagage des partitions donne un gain mesurable, parce qu'il évite d'ouvrir des fichiers. La projection et les filtres poussés agissent sur le volume décodé : leur effet n'apparaîtra que sur 500 000 tickets, d'où l'intérêt du volume décidé.
 
-### À mesurer sur 500 000 tickets
+### Mesures sur 500 000 tickets (30 novembre 2026)
 
-| Mesure | Résultat |
-|---|---|
-| Élagage : durée avec et sans filtre de partition | À mesurer sur 500 000 tickets |
-| Projection : 3 colonnes contre toutes (durée) | À mesurer sur 500 000 tickets |
-| Filtres poussés : groupes de lignes ignorés, durée avec et sans | À mesurer sur 500 000 tickets |
-| CSV équivalent sur un extrait (taille et durée) | À mesurer sur 500 000 tickets |
-| Durée de chaque requête SQL | À mesurer sur 500 000 tickets |
-| Taille du plan : nombre de fichiers lus pour un mois | À mesurer sur 500 000 tickets (1 fichier attendu) |
+| Optimisation | Avant | Après | Constat |
+|---|---|---|---|
+| **Élagage des partitions** (un mois) | 1,03 s, 5 tâches | 0,26 s, 3 tâches | **4 fois plus rapide** : seul le dossier du mois est ouvert |
+| **Projection** : 3 colonnes contre les 14 | 1,17 s | 0,67 s | **Gain visible : 1,7 fois plus rapide**, absent à 20 000 tickets. Les textes (`subject`, `body`) ne sont plus décodés |
+| **Filtres poussés** : désactivés contre activés, une journée | 0,72 s | 0,68 s | **Gain faible** (environ 5 %) : un fichier mensuel ne compte que 2 groupes de 10 000 lignes, donc il y a peu à ignorer. Des groupes plus petits augmenteraient le gain, mais aussi les métadonnées : le choix est gardé |
+| **Parquet contre CSV**, extrait de 3 mois (46 304 lignes) : taille | 19 790 246 octets (CSV) | 2 102 678 octets (Parquet) | **Parquet 9,4 fois plus petit** |
+| Parquet contre CSV : agrégat par catégorie | 1,23 s (CSV) | 0,36 s (Parquet) | **3,4 fois plus rapide**, alors que c'était équivalent à 20 000 tickets |
+
+RAM libre minimale pendant le benchmark : **2,62 Go**, au-dessus du seuil de 1 Go. Un garde-fou arrêtait les conteneurs Spark si la RAM libre passait sous 0,95 Go : il ne s'est pas déclenché.
+
+**À retenir** : le volume de 500 000 tickets rend visibles les gains de la projection et du format Parquet, invisibles à 20 000. Celui des filtres poussés reste faible avec des fichiers mensuels de cette taille, et c'est dit tel quel.
 
 ### Résumé des optimisations
 
