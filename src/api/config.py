@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     postgres_db: str
     postgres_app_password: SecretStr
 
+    # Clé AES-256 (64 caractères hexadécimaux) qui déchiffre l'identité des demandeurs.
+    # Facultative : sans elle, seule la route d'identité répond 503 (docs/api/specifications.md)
+    db_encryption_key: SecretStr | None = None
+
     @field_validator("api_secret_key")
     @classmethod
     def secret_must_be_long(cls, value: SecretStr) -> SecretStr:

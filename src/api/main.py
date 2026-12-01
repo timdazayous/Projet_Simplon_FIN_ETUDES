@@ -19,7 +19,15 @@ from sqlalchemy import Engine
 
 from src.api.config import Settings, get_settings
 from src.api.database import engine_from_settings, make_session_factory
-from src.api.routers import auth, health
+from src.api.routers import (
+    auth,
+    clients,
+    demandeurs,
+    health,
+    referentiels,
+    statistiques,
+    tickets,
+)
 
 API_PREFIX = "/api/v1"
 
@@ -45,7 +53,16 @@ API de données du projet de triage IA des tickets d'un MSP.
 | `administrateur` | Tous les droits |
 
 Réponses d'erreur : `401` jeton absent, invalide ou expiré ; `403` droits insuffisants ;
-`429` trop de tentatives de connexion (5 par minute et par adresse IP).
+`404` objet absent **ou d'une autre entreprise que celle du compte client** (même réponse) ;
+`422` paramètre invalide ; `429` trop de tentatives de connexion (5 par minute et par adresse IP).
+
+## Données
+
+API en **lecture seule**. Listes paginées (`page`, `page_size` de 100 au plus, réponse
+`{items, total, page, page_size}`). Statistiques calculées par la base, sur une période de 1 100
+jours au plus. Les textes (`objet`, `contenu`) sont ceux déjà masqués à l'import ; aucune réponse
+ne contient de haché, de pseudonyme ni de valeur chiffrée. L'identité d'un demandeur n'est lisible
+que par les rôles `responsable` et `administrateur`, et chaque lecture est journalisée.
 Aucune inscription publique : les comptes sont créés par un administrateur.
 """
 
@@ -70,7 +87,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app = FastAPI(
         title="API de données — Triage IA des tickets MSP",
         description=DESCRIPTION,
-        version="0.1.0",
+        version="0.2.0",
         docs_url="/docs" if settings.api_docs_enabled else None,
         redoc_url=None,
         openapi_url="/openapi.json" if settings.api_docs_enabled else None,
@@ -119,4 +136,12 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.include_router(
         auth.build_auth_router(limiter, settings.api_login_rate_limit), prefix=API_PREFIX
     )
+    for data_router in (
+        tickets.router,
+        clients.router,
+        referentiels.router,
+        statistiques.router,
+        demandeurs.router,
+    ):
+        app.include_router(data_router, prefix=API_PREFIX)
     return app
