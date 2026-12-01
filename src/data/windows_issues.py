@@ -204,17 +204,51 @@ def pacific_to_utc(local: datetime) -> datetime:
 
 
 _DATE_TIME_PT = re.compile(r"(\d{4}-\d{2}-\d{2})[ ,]*(\d{1,2})[:h](\d{2})\s*PT")
+# Localisation slip seen once on the French pages (Issue #73): « 11/11/2026, 15:11 PT ».
+_DATE_TIME_SLASH_PT = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})[ ,]*(\d{1,2})[:h](\d{2})\s*PT")
 _DATE_ONLY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
+def _unambiguous_slash_date(first: int, second: int, year: int, text: str) -> date:
+    """Read ``first/second/year`` only if day/month and month/day cannot give two dates.
+
+    Accepted: both readings give the same date (``11/11``) or only one is a valid date
+    (``25/11``). Otherwise (``05/11``) the page alone cannot tell: never guess a date.
+    """
+    readings: set[date] = set()
+    for day, month in ((first, second), (second, first)):
+        try:
+            readings.add(date(year, month, day))
+        except ValueError:
+            continue
+    if not readings:
+        raise PageFormatError(f"Date et heure invalides : {text!r}")
+    if len(readings) > 1:
+        raise PageFormatError(
+            f"Date ambiguë (jour/mois ou mois/jour ?) : {text!r}. "
+            "Elle n'est pas enregistrée : vérifier la page avant de choisir une lecture."
+        )
+    return readings.pop()
+
+
 def parse_pt_datetime(text: str) -> str:
-    """``"2026-10-13 10:13 PT"`` or ``"2026-10-08 17h44 PT"`` to an ISO 8601 UTC string."""
-    match = _DATE_TIME_PT.search(_clean(text))
-    if not match:
+    """``"2026-10-13 10:13 PT"`` or ``"2026-10-08 17h44 PT"`` to an ISO 8601 UTC string.
+
+    ``"11/11/2026, 15:11 PT"`` is also accepted, but only when the date is unambiguous.
+    """
+    cleaned = _clean(text)
+    match = _DATE_TIME_PT.search(cleaned)
+    slash = None if match else _DATE_TIME_SLASH_PT.search(cleaned)
+    if not match and not slash:
         raise PageFormatError(f"Date et heure au format inattendu : {text!r}")
-    day, hour, minute = match.groups()
     try:
-        local = datetime.fromisoformat(day).replace(hour=int(hour), minute=int(minute))
+        if match:
+            day, hour, minute = match.groups()
+            local = datetime.fromisoformat(day).replace(hour=int(hour), minute=int(minute))
+        else:
+            first, second, year, hour, minute = (int(g) for g in slash.groups())
+            chosen = _unambiguous_slash_date(first, second, year, text)
+            local = datetime(chosen.year, chosen.month, chosen.day, hour, minute)
     except ValueError as error:
         raise PageFormatError(f"Date et heure invalides : {text!r}") from error
     return pacific_to_utc(local).isoformat().replace("+00:00", "Z")

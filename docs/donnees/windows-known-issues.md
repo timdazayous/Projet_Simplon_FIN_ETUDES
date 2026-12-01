@@ -149,7 +149,7 @@ Le 31 octobre 2026, l'exécution complète sur les sept pages a produit **25 pro
 
 ## Tests
 
-Les tests (`tests/test_windows_issues.py`) n'appellent pas le réseau : un transport simulé de `httpx2` répond à la place du site. Les pages sont du **HTML fictif construit par le test lui-même** (titres, KB et textes inventés) ; aucune fixture n'est copiée d'une vraie page. Ils couvrent l'analyse de tous les champs, les trois statuts et l'état « externe », les deux formats d'heure, le changement d'heure, la liste de plateformes absente ou imbriquée, une dizaine de modifications de structure qui doivent lever l'erreur, `robots.txt` (motifs `*` et `$`), la limitation du débit, les nouvelles tentatives, la redirection hors domaine, l'incrémental (`ETag`, problème modifié, ligne tronquée), le rapport et les codes de sortie.
+Les tests (`tests/test_windows_issues.py`) n'appellent pas le réseau : un transport simulé de `httpx2` répond à la place du site. Les pages sont du **HTML fictif construit par le test lui-même** (titres, KB et textes inventés) ; aucune fixture n'est copiée d'une vraie page. Ils couvrent l'analyse de tous les champs, les trois statuts et l'état « externe », les deux formats d'heure, la date `JJ/MM/AAAA` (sans ambiguïté, à une seule lecture valide, ambiguë, invalide), le changement d'heure, la liste de plateformes absente ou imbriquée, une dizaine de modifications de structure qui doivent lever l'erreur, `robots.txt` (motifs `*` et `$`), la limitation du débit, les nouvelles tentatives, la redirection hors domaine, l'incrémental (`ETag`, problème modifié, ligne tronquée), le rapport et les codes de sortie.
 
 ```
 uv run pytest tests/test_windows_issues.py
@@ -166,6 +166,43 @@ uv run pytest tests/test_windows_issues.py
 | `ETag` pour l'incrémental | Évite de télécharger les pages inchangées, donc moins de charge sur la source | Re-télécharger tout à chaque lancement |
 | Lecteur de `robots.txt` maison | La bibliothèque standard ignore les motifs `*` que Microsoft utilise | `RobotFileParser` seul (faux négatifs possibles) |
 | `zoneinfo` avec `tzdata` pour l'heure du Pacifique | Règles d'heure d'été maintenues par la base IANA, pas de code à entretenir | Calcul manuel des dates de changement d'heure (risque d'erreur, non maintenu) |
+| Date `JJ/MM/AAAA` acceptée seulement si elle est sans ambiguïté | Ne jamais enregistrer une date devinée (Issue #73) | Toujours lire jour/mois : date fausse sans alerte si Microsoft écrit à l'américaine |
+
+## Incident : date au format inattendu (Issue #73)
+
+**Symptôme.** Le 1er décembre 2026, le script s'arrête avec le statut `format_changed` :
+
+```
+windows_known_issues : 1 problèmes vus (0 nouveaux, 0 modifiés), 3 requêtes, 4.1 s, statut format_changed
+ARRÊT (format_changed) : Date et heure au format inattendu : '11/11/2026, 15:11 PT'
+```
+
+Deuxième conséquence : l'essai arrêté laisse un `issues.jsonl` partiel (1 problème sur 7 pages suivies), que l'agrégation lisait comme une source valide.
+
+**Reproduction.** `uv run python scripts/fetch_windows_issues.py` reproduit l'arrêt à l'identique. La 1re page (Windows 10 22H2) répond 304 (inchangée, donc non relue). L'arrêt survient sur la 2e page (Windows 11 23H2), à la première date au nouveau format ; les cinq autres pages ne sont jamais demandées, car le garde-fou arrête tout au premier format inconnu.
+
+**Diagnostic.** Ce n'est pas un changement général de format. Toutes les dates des pages sont au format ISO (`2026-11-23, 18:35 PT`), sauf le champ « Ouvert : » d'un seul problème connu (connexions de serveur lié SQL Server, KB5126653), affiché `11/11/2026, 15:11 PT` en français. Ce problème figure sur 6 des 7 pages françaises (toutes sauf Windows 10 22H2, d'où le passage de la 1re page). La page anglaise du même problème affiche `Opened: 2026-11-11, 15:11 PT`. Cause probable : une incohérence de localisation sur une seule entrée de la version française. `11/11` se lit pareil en jour/mois et en mois/jour ; `05/11/2026` resterait ambigu.
+
+**Correction (option A choisie par le développeur).** `parse_pt_datetime` accepte aussi `JJ/MM/AAAA, HH:MM PT` (mêmes séparateurs que le format ISO), **seulement si la date est sans ambiguïté** :
+
+| Date | Lecture jour/mois | Lecture mois/jour | Résultat |
+|---|---|---|---|
+| `11/11/2026` | 11 novembre | 11 novembre | acceptée (même date) |
+| `25/11/2026` | 25 novembre | invalide | acceptée (une seule lecture) |
+| `05/11/2026` | 5 novembre | 11 mai | **arrêt** `format_changed`, message « Date ambiguë » |
+| `31/02/2026` | invalide | invalide | arrêt, date invalide |
+
+On ne devine jamais une date. Le format ISO est inchangé.
+
+**Alternatives écartées.**
+
+- Scraper les pages `en-us` : change la source et la langue des textes.
+- Toujours lire en jour/mois : enregistrerait une date fausse, sans alerte, le jour où Microsoft écrit à l'américaine.
+- Déduire le format de la langue de la page : la langue donne la convention attendue, pas celle du champ. La date fautive est justement une exception à la convention de la page, qui écrit toutes ses autres dates en ISO. Écarté pour la même raison : risque d'erreur silencieuse.
+
+**Piste d'évolution** (décidée avec le développeur le 1ᵉʳ décembre 2026) : en cas de date ambiguë, lire la date du même problème sur la page anglaise (`en-us`), qui l'affiche en ISO, au lieu de s'arrêter. C'est ce qui a été fait à la main pendant le diagnostic. Coût : des requêtes en plus et un rapprochement des problèmes par identifiant entre les deux langues. Non codé tant qu'aucun cas ambigu ne s'est produit.
+
+**Fichier partiel.** Corrigé du côté de l'agrégation : une source dont le rapport indique un échec est traitée comme absente (voir `docs/donnees/agregation.md`, « Source en échec »).
 
 ## Limites
 

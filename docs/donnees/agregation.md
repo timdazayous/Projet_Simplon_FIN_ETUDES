@@ -8,6 +8,7 @@ Cette page décrit le script qui rassemble les sources du projet en **un seul je
 
 - Un script, `scripts/aggregate.py`, lit les sept fichiers de tickets et d'alertes et les trois fichiers de référentiel de produits, puis écrit deux tables Parquet : `tickets.parquet` et `products.parquet`.
 - Une source absente est **signalée et comptée**, sans arrêter le traitement. L'option `--require-all` exige les cinq types de sources de la spécification.
+- Une source dont l'extraction a échoué est **traitée comme absente** (voir « Source en échec » plus bas).
 - Chaque écart est **compté par motif** dans `aggregation_report.json` : entrées écartées, formats corrigés, étiquettes vidées, éléments masqués.
 - Le masquage des données personnelles est **rejoué sur tous les textes** avant l'écriture. Aucun texte de ticket n'apparaît dans les journaux ni dans le rapport.
 - Les produits cités dans les tickets sont reconnus, puis rattachés à leur fin de support, aux avis récents du CERT-FR et aux problèmes connus de Windows.
@@ -68,7 +69,7 @@ Codes de sortie :
 | Code | Signification |
 |---|---|
 | 0 | Réussite, toutes les sources présentes |
-| 1 | Terminé, mais au moins un fichier d'entrée est absent (listé dans le rapport) |
+| 1 | Terminé, mais au moins un fichier d'entrée est absent ou en échec (listé dans le rapport) |
 | 2 | Option ou configuration invalide (dont modèle spaCy manquant avec `--names full`) |
 | 3 | Aucune source de tickets, ou rien de valide à écrire |
 | 4 | `--require-all` et un type de source absent : rien n'est écrit |
@@ -177,6 +178,24 @@ Pour les jeux publics, les étiquettes sont recalculées avec `config/public_lab
 Deux textes sont identiques si leur sujet et leur corps sont égaux après mise en minuscules et réduction des espaces. Les chiffres et les balises sont **conservés**. La source de priorité la plus haute est gardée, dans cet ordre : **GLPI, jeux publics, générateur (tickets puis alertes), historique big data**. Raison : GLPI est un vrai système de tickets ; les jeux publics sont de vrais textes ; le générateur et l'historique sont synthétiques, et l'historique est le plus volumineux et le plus répétitif.
 
 *Alternative écartée* : la clé `normalise_key` du corpus (lettres seules, balises ignorées). Elle sert à éviter les fuites entre entraînement et test, et regroupe donc volontairement les textes qui ne diffèrent que par un nombre. Ici, « Alerte sur MOR-SRV-SQL03 » et « Alerte sur MOR-SRV-SQL04 » sont deux alertes différentes. Mesure sur les 1 500 alertes du poste : 1 500 textes distincts avec notre clé, 1 496 avec `normalise_key` (4 alertes fusionnées à tort). L'écart est petit sur ce fichier ; l'écart sur l'historique de 500 000 tickets n'est pas mesuré.
+
+**Doublons dans l'historique.** Sur l'historique de 500 000 tickets, **120 683 (24 %)** sont écartés comme doublons de texte, car le générateur réutilise des modèles de phrases. L'historique sert aux statistiques et au big data (volumes, délais, répartition dans le temps), pas à la diversité des textes.
+
+### Source en échec
+
+Un script d'extraction écrit son rapport même quand il s'arrête, et il peut laisser un fichier de données **partiel**. Constaté le 1er décembre 2026 (Issue #73) : le scraping arrêté avec le statut `format_changed` avait laissé 1 problème sur 7 pages suivies, et l'agrégation l'avait lu comme une source valide.
+
+**Règle** : pour les trois sources de référentiel (`eol`, `certfr`, `windows_known_issues`), l'agrégation lit le fichier `report.json` placé à côté des données. Si son champ `status` existe et vaut autre chose que `ok` (par exemple `format_changed`, `network_error`, `partial`), la source est traitée comme **absente** :
+
+- son fichier n'est pas lu, et son type de source compte comme manquant ;
+- elle est ajoutée à `missing_sources` et à `failed_sources` (nom de la source et statut du rapport) dans `aggregation_report.json`, et le script l'affiche : `ABSENTE (extraction en échec : format_changed)` ;
+- sans `--require-all`, le code de sortie est 1 ; avec `--require-all`, le script s'arrête (code 4, rien n'est écrit), comme pour une source manquante.
+
+Une source sans rapport, avec un rapport illisible ou sans champ `status` garde le comportement précédent : le fichier est lu. C'est le cas du rapport de `endoflife.date`, qui n'a pas de champ de statut.
+
+*Alternative écartée* : faire écrire le scraper seulement en cas de succès. Le fichier est cumulatif (les problèmes déjà vus sont conservés d'un passage à l'autre) : ne rien écrire en cas d'échec obligerait à écrire dans un fichier temporaire puis à le renommer, et ne protégerait pas contre un fichier laissé par une version précédente du script. La vérification côté agrégation couvre toutes les sources et tous les cas.
+
+*Limite* : le statut `partial` (une page en échec, les autres lues) est aussi traité comme un échec, par prudence. Le fichier est alors ignoré jusqu'au prochain passage complet.
 
 ## RGPD
 
