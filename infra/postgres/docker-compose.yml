@@ -1,0 +1,43 @@
+# PostgreSQL 18 de l'application de triage. Les secrets viennent du .env du projet, jamais de ce
+# fichier. Depuis la racine du dépôt :
+#   docker compose --env-file .env -f infra/postgres/docker-compose.yml up -d
+# Puis créer les rôles et le schéma : uv run python scripts/init_database.py
+# Procédure complète : docs/donnees/modele-donnees.md (section « Installation et exploitation »)
+
+name: triage-postgres
+
+services:
+  db:
+    # Tag précis (pas « 18 » ni « latest », qui bougent). 18.6 : dernière version mineure publiée
+    # depuis plus de deux semaines au 2026-12-01 (Docker Hub, tag_last_pushed du 2026-11-06).
+    # Le même tag est utilisé par le conteneur de service de la CI (.github/workflows/ci.yml).
+    image: postgres:18.6
+    container_name: triage-postgres
+    restart: unless-stopped
+    # Plafond de mémoire : le poste de développement est limité
+    mem_limit: 512m
+    environment:
+      TZ: Europe/Paris
+      # Compte administrateur du conteneur, utilisé seulement pour créer les rôles du projet
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER manquant dans .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB manquant dans .env}
+    volumes:
+      # PostgreSQL 18 : l'image range les données sous /var/lib/postgresql (sous-dossier par version)
+      - pg_data:/var/lib/postgresql
+    ports:
+      # Uniquement depuis cette machine ; 5433 car 5432 peut être occupé
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    healthcheck:
+      # Le double $ évite que Compose remplace la variable : c'est le shell du conteneur qui la lit
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    logging:
+      options:
+        max-size: "10m"
+
+volumes:
+  pg_data:

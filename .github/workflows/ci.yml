@@ -55,6 +55,45 @@ jobs:
       - name: Tests Spark (aucun test ne doit être sauté)
         run: uv run pytest tests/test_bigdata_spark.py -o addopts= -rs -v
 
+  postgres-tests:
+    # Tests de la base PostgreSQL (Issue #76) : schéma, contraintes, droits des rôles, taxonomie,
+    # purge RGPD. Conteneur de service au MÊME tag que infra/postgres/docker-compose.yml.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.6
+        env:
+          POSTGRES_USER: ci_admin
+          POSTGRES_PASSWORD: mot-de-passe-factice-ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_admin"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Serveur éphémère de la CI : mot de passe factice, jamais un secret
+      TEST_POSTGRES_HOST: 127.0.0.1
+      TEST_POSTGRES_PORT: "5432"
+      TEST_POSTGRES_USER: ci_admin
+      TEST_POSTGRES_PASSWORD: mot-de-passe-factice-ci
+      # Aucun test ne doit être sauté : un serveur absent fait échouer le job
+      TEST_POSTGRES_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Installer les dépendances
+        run: uv sync --locked
+
+      - name: Tests PostgreSQL
+        run: uv run pytest tests/test_database.py -o addopts= -rs -v
+
   valider-compose-glpi:
     # Valide la syntaxe du compose de GLPI sans démarrer de conteneur ni télécharger d'image.
     runs-on: ubuntu-latest
@@ -67,3 +106,17 @@ jobs:
 
       - name: Valider infra/glpi/docker-compose.yml
         run: docker compose -f infra/glpi/docker-compose.yml config -q
+
+  valider-compose-postgres:
+    # Valide la syntaxe du compose de PostgreSQL sans démarrer de conteneur.
+    runs-on: ubuntu-latest
+    env:
+      # Valeurs factices : seule la structure du fichier est vérifiée
+      POSTGRES_USER: factice-ci
+      POSTGRES_PASSWORD: factice-ci
+      POSTGRES_DB: factice-ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Valider infra/postgres/docker-compose.yml
+        run: docker compose -f infra/postgres/docker-compose.yml config -q

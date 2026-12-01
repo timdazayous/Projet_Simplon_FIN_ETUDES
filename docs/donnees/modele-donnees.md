@@ -8,7 +8,7 @@ La page suit les trois niveaux de Merise :
 2. le **MLD** (modèle logique) le traduit en tables, clés primaires et clés étrangères ;
 3. le **MPD** (modèle physique) l'adapte à PostgreSQL : types, contraintes, index et droits.
 
-**État** : MCD, MLD et choix du MPD rédigés le 1ᵉʳ décembre 2026. Le script SQL (`sql/schema/001_init.sql`) est à écrire.
+**État** : MCD, MLD et choix du MPD rédigés le 1ᵉʳ décembre 2026. Script SQL, rôles, chargement de la taxonomie et purge réalisés le 1ᵉʳ décembre 2026 (Issue #76) : voir la section [Installation et exploitation](#installation-et-exploitation). L'import des données agrégées reste à faire.
 
 ## Conventions de lecture
 
@@ -272,7 +272,7 @@ Ces règles ne se lisent pas toutes sur les schémas. Elles seront appliquées p
 | Une décision porte sur une prédiction **ou** sur une proposition, exactement une des deux (partition XT) | Contrainte `CHECK` en SQL |
 | Une alerte qui revient avec la même clé de corrélation, sur un ticket encore ouvert, ajoute un événement au lieu de créer un ticket | Traitement d'import |
 | L'identité d'un demandeur est supprimée **3 ans après son dernier ticket**. Le demandeur, son pseudonyme et ses tickets restent | Script de purge mensuel |
-| Le contenu original chiffré des messages est supprimé avec la même règle de 3 ans | Script de purge mensuel |
+| Le contenu original chiffré d'un message est supprimé **3 ans après la clôture de son ticket** | Script de purge mensuel |
 | Le compte d'un utilisateur qui part est **désactivé** le jour du départ, puis **anonymisé un an après** (« Utilisateur supprimé n° X »), d'après sa `date_desactivation`. Ses décisions restent rattachées au compte anonyme | Procédure de départ et script de purge |
 | Les secrets collés dans un ticket ne sont **jamais stockés**, même chiffrés | Masquage à l'import |
 | L'échéance d'un ticket est calculée à l'ouverture (date + délai du SLA) puis **figée** : un changement de contrat ne modifie pas ce qui a été promis | Traitement d'import |
@@ -657,3 +657,94 @@ erDiagram
 | Rôles | `triage_owner` (crée les tables), `triage_app` (lecture et écriture), `triage_readonly` (lecture **sans** `identite_demandeur` ni `evenement_original`) | Moindre privilège ; les données personnelles restent hors de portée du rôle de lecture | Un seul compte : une fuite donne tout |
 | Script | `sql/schema/001_init.sql`, numéroté, versionné, rejoué dans un conteneur neuf | Lisible par le jury, se défend ligne par ligne | Alembic : un outil de plus ; à reconsidérer avec l'API |
 | pgvector | **Non installé** | La recherche de cas similaires a été écartée le 23 octobre 2026 ; le référentiel n'exige pas de base vectorielle. Piste d'évolution : une table d'embeddings s'ajouterait sans toucher au reste | Installer pgvector avec une table vide : sans usage dans le projet |
+
+## Installation et exploitation
+
+Cette section se suit dans l'ordre, sur un poste neuf. Les mots de passe ne sont jamais écrits dans un fichier versionné : ils vont dans `.env`, ignoré par Git.
+
+### Prérequis
+
+- Docker avec Compose, et [uv](https://docs.astral.sh/uv/) ;
+- les dépendances Python : `uv sync` ;
+- le fichier `.env` créé à partir de `.env.example`, avec les variables PostgreSQL remplies.
+
+| Variable | Rôle |
+|---|---|
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB` | Adresse et nom de la base (port 5433 par défaut, car 5432 peut être occupé) |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD` | Compte administrateur du conteneur, utilisé seulement pour créer les rôles et le schéma |
+| `POSTGRES_OWNER_PASSWORD`, `POSTGRES_APP_PASSWORD`, `POSTGRES_READONLY_PASSWORD` | Un mot de passe par rôle du projet, 16 caractères minimum, tous différents |
+
+### Les trois commandes
+
+Depuis la racine du dépôt :
+
+```text
+docker compose --env-file .env -f infra/postgres/docker-compose.yml up -d
+uv run python scripts/init_database.py
+uv run python scripts/load_taxonomy.py
+```
+
+1. La première démarre PostgreSQL 18.6 (image officielle épinglée, port `127.0.0.1:5433`, volume nommé, plafond de 512 Mo, contrôle de santé `pg_isready`).
+2. `init_database.py` joue, dans l'ordre, `sql/schema/000_roles.sql` (création des trois rôles), la pose des mots de passe depuis `.env`, `001_init.sql` (les 31 tables) puis `002_grants.sql` (les droits). Il est **rejouable** : un schéma déjà présent n'est pas recréé, seuls les mots de passe et les droits sont remis à l'état voulu. Sur un conteneur neuf, la création prend moins d'une seconde.
+3. `load_taxonomy.py` remplit les référentiels depuis `config/taxonomy.yaml` (catégories, types, priorités, équipes, règles de routage et leurs conditions) et depuis `config/contracts.yaml` (niveaux de contrat et SLA). Le sens est unique, du YAML vers la base. Il est **idempotent** : relancé sans changement du YAML, il ne modifie aucune ligne (le rapport affiche 0). Une règle de routage sans condition est la règle par défaut.
+
+Pour repartir de zéro : `docker compose --env-file .env -f infra/postgres/docker-compose.yml down -v` (le `-v` supprime le volume, donc toutes les données).
+
+### Les trois rôles
+
+| Rôle | Droits | Usage |
+|---|---|---|
+| `triage_owner` | Propriétaire de la base et des tables | Création du schéma seulement, jamais utilisé par l'application |
+| `triage_app` | Lecture et écriture sur toutes les tables | API, chargement de la taxonomie, purge |
+| `triage_readonly` | Lecture sur toutes les tables **sauf** `identite_demandeur` et `evenement_original` ; le haché des mots de passe (`utilisateur.mot_de_passe_hache`) est aussi masqué | Analyses, tableaux de bord |
+
+Aucun « droit par défaut » n'est posé sur les futures tables : une nouvelle table ne doit jamais être lisible par erreur. Après chaque migration qui ajoute des tables, rejouer `002_grants.sql` (via `init_database.py`).
+
+### Valeurs choisies pour les listes fixes
+
+Le MLD note qu'une colonne est une liste fixe sans toujours donner ses valeurs. Elles sont fixées dans `001_init.sql` ; en changer une demande une migration.
+
+| Colonne | Valeurs autorisées |
+|---|---|
+| `ticket.nature` | `ticket`, `alerte` |
+| `ticket.canal` | les six sources de `config/taxonomy.yaml` (`monitoring_connector`, `monitoring_email`, `support_email`, `admin_email`, `client_portal`, `internal`) |
+| `ticket.statut` | `nouveau`, `en_cours`, `en_attente`, `resolu`, `clos` |
+| `evenement.nature` | `message_client`, `reponse_technicien`, `note`, `alerte` |
+| `evenement.etat_alerte` | `probleme`, `resolu` |
+| `equipement.criticite` | `faible`, `moyenne`, `haute`, `critique` |
+| `prediction.mode` | `automatique` (confiance suffisante), `exception` (cas incertain soumis à un humain) |
+| `proposition_priorite.fournisseur` | `groq`, `ollama` |
+| `version_modele.statut` | `candidate`, `active`, `archivee` |
+| `utilisateur.role` | `technicien`, `responsable`, `administrateur` |
+| `decision.action` | `accepte`, `corrige`, `refuse` |
+
+### Purge RGPD
+
+`scripts/purge_personal_data.py` se lance **une fois par mois**. Avec `--dry-run`, il compte sans rien modifier.
+
+| Règle | Effet |
+|---|---|
+| Identité d'un demandeur : tous ses tickets sont clos et le plus récent date de plus de 3 ans (dernière date parmi ouverture, résolution et clôture) | `identite_demandeur` supprimée ; le demandeur, son pseudonyme et ses tickets restent. Un demandeur sans ticket n'est pas purgé |
+| Contenu original d'un message : ticket clos depuis plus de 3 ans | `evenement_original` supprimé ; le contenu masqué reste |
+| Compte utilisateur désactivé depuis plus d'un an (`date_desactivation`) | Nom et courriel remplacés par « Utilisateur supprimé n° X », mot de passe vidé ; les décisions restent rattachées |
+
+Le rapport ne contient que trois compteurs (`identites_supprimees`, `contenus_originaux_supprimes`, `comptes_anonymises`), jamais de contenu ni d'identité. Exemple de rapport en simulation :
+
+```text
+Mode : simulation (--dry-run), rien n'est modifié
+identites_supprimees : 0
+contenus_originaux_supprimes : 0
+comptes_anonymises : 0
+```
+
+Pour l'automatiser sur le serveur de pré-production : une tâche planifiée mensuelle (cron ou planificateur du système) qui lance la commande sans `--dry-run` ; le choix de l'hébergeur reste ouvert.
+
+### Tests
+
+Les tests PostgreSQL sont dans `tests/test_database.py`. Ils créent une base temporaire, la suppriment à la fin, et sont **sautés** sans serveur. Pour les lancer en local, avec un serveur de test (jamais celui qui porte les vraies données : les tests changent le mot de passe des rôles `triage_*`) :
+
+```text
+TEST_POSTGRES_HOST=127.0.0.1 TEST_POSTGRES_PORT=5433 TEST_POSTGRES_USER=<administrateur> TEST_POSTGRES_PASSWORD=<mot de passe> uv run pytest tests/test_database.py -o addopts=
+```
+
+Ils vérifient les 31 tables, un index sur chaque clé étrangère, la partition XT de `decision`, l'unicité de `proposition_priorite`, `NULLS NOT DISTINCT` de `ticket_produit`, `RESTRICT` à la suppression d'un client, `CASCADE` de l'identité et du contenu original, le refus de `triage_readonly` sur les deux tables personnelles, l'idempotence du chargement et la purge (lignes touchées, `--dry-run`, rapport sans donnée). En CI, le job `postgres-tests` utilise un conteneur de service `postgres:18.6`, le même tag que le Compose.
