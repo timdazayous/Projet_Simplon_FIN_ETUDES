@@ -372,3 +372,12 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 - **Mesures sur 500 000 tickets fictifs** (conteneur jetable) : première page de la liste de 136 ms à 0,02 ms, volumes sur 3 ans de 1,1 s à 82 ms, respect des SLA sur un an de 320 à 48 ms ; insertions environ 8 % plus lentes. Plans d'exécution dans `docs/api/requetes.md`.
 - **Piste d'évolution** : pagination par curseur pour les pages profondes (le décalage relit les lignes sautées).
 - Tests de l'API : 161 verts sur conteneur jetable, rejoués par Opus ; `openapi.json` publié avec un test de fraîcheur.
+
+## 2026-12-02 — Purge RGPD : cas oubliés et durées de conservation (propositions)
+**Type** : décision
+**Contexte** : sur le terrain, les tickets « résolus » ne sont presque jamais clos et des demandeurs sans ticket restent indéfiniment ; le registre signalait aussi des durées manquantes (#80).
+**Choix / Cause** (codé par un agent, durées **proposées, à valider par le développeur**) :
+- **Ticket résolu jamais clos** : lu comme clos par la purge 30 jours après sa résolution, sans rien modifier. Alternative écartée : clôture automatique (modifie l'historique et les statistiques de délai ; décision métier).
+- **Demandeur sans ticket** : colonne `demandeur.date_creation` (migration 006, reprise = date du premier ticket, sinon date de la migration), identité supprimée 3 ans après.
+- **Hors base** (registre, section « Durées de conservation proposées à valider ») : texte masqué et pseudonyme 5 ans après la clôture, corpus et modèles 12 mois après l'archivage, extractions brutes 30 jours, sauvegardes 30 jours, journaux 90 jours (authentification 6 mois), métriques 30 jours.
+**Raison / Résolution** : chaque cas a une règle, une fréquence (mensuelle) et un outil ; la purge reste sans contenu dans son rapport (six compteurs). Restent à décider : valider les durées, ouvrir l'Issue de la purge du texte masqué.
