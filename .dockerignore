@@ -1,0 +1,26 @@
+# Rien de ce qui est secret, volumineux ou inutile à l'API n'entre dans le contexte de construction
+.env
+.env.*
+!.env.example
+.git
+.github
+.claude
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+data
+media
+referentiel
+models
+docs
+tests
+tools
+infra
+scripts
+site
+*.parquet
+*.joblib
+*.pkl
