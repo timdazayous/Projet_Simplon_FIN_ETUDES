@@ -180,3 +180,21 @@ def test_refresh_tokens_are_hidden_from_readonly(database):
                 cursor.execute("SELECT mot_de_passe_hache FROM utilisateur")
     finally:
         readonly.close()
+
+
+def test_log_does_not_claim_a_skipped_migration_was_played(scratch_database, caplog):
+    """Base créée avant le suivi : 001 est « inscrite sans être rejouée », jamais « jouée »."""
+    conn = _admin(scratch_database)
+    try:
+        initialize(conn, scratch_database["passwords"], stop_before=BEFORE_003)
+        with conn.cursor() as cursor:
+            cursor.execute("DROP TABLE migration_jouee")
+        conn.commit()
+        with caplog.at_level("INFO", logger="src.db.schema"):
+            initialize(conn, scratch_database["passwords"])
+        messages = [record.getMessage() for record in caplog.records]
+        assert any("001_init.sql inscrite sans être rejouée" in m for m in messages)
+        assert not any("001_init.sql jouée" in m for m in messages)
+        assert any("003_unique_reference_origine.sql jouée" in m for m in messages)
+    finally:
+        conn.close()

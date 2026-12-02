@@ -75,6 +75,9 @@ nav:
       - Registre des traitements et procédures de tri: rgpd/registre-traitements.md
   - API de données:
       - Socle, comptes et authentification: api/index.md
+      - Spécifications des endpoints: api/specifications.md
+      - Requêtes SQL et performances: api/requetes.md
+      - Accès direct à la base: api/acces-base.md
   - Documentation: documentation.md
   - Intégration continue: ci.md
   - Décisions:

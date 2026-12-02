@@ -1,11 +1,11 @@
 """Création des rôles et du schéma PostgreSQL à partir des scripts de ``sql/schema/``.
 
 Ordre : ``000_roles.sql`` (administrateur) puis les mots de passe, les **migrations**
-(``001_init.sql``, ``003_...``, ``004_...``, sous le rôle ``triage_owner``, propriétaire des
-tables), enfin ``002_grants.sql`` (les droits), rejoué à chaque exécution. Chaque migration n'est
-jouée qu'une fois : la table ``migration_jouee`` garde la liste de celles déjà appliquées. Les
-mots de passe ne sont jamais dans le SQL versionné : ils sont posés ici, à partir de
-l'environnement.
+(``001_init.sql``, ``003_...``, ``004_...``, ``005_...``, sous le rôle ``triage_owner``,
+propriétaire des tables), enfin ``002_grants.sql`` (les droits), rejoué à chaque exécution.
+Chaque migration n'est jouée qu'une fois : la table ``migration_jouee`` garde la liste de celles
+déjà appliquées. Les mots de passe ne sont jamais dans le SQL versionné : ils sont posés ici, à
+partir de l'environnement.
 """
 
 from __future__ import annotations
@@ -106,9 +106,9 @@ def initialize(admin_conn, passwords: dict[str, str], stop_before: str | None = 
                 report.migrations_applied.append(name)
                 if name == INITIAL_MIGRATION:
                     report.schema_created = True
+                LOGGER.info("migration %s jouée", name)
             cursor.execute("INSERT INTO migration_jouee (nom) VALUES (%s)", (name,))
             admin_conn.commit()
-            LOGGER.info("migration %s jouée", name)
         cursor.execute(_read(GRANTS_FILE))
         cursor.execute("RESET ROLE")
     admin_conn.commit()

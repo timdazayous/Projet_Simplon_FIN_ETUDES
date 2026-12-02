@@ -42,10 +42,10 @@ Cette page est le **registre des traitements** de données personnelles (article
 | Personnes concernées | Demandeurs : employés des PME clientes |
 | Catégories de données | Identité du demandeur (nom, prénom, courriel, téléphone) ; pseudonyme ; texte du ticket (objet et messages) ; contenu original des messages ; dates ; nom d'hôte des équipements |
 | Source | Courriels, portail client, connecteurs de supervision, import depuis GLPI (T5) |
-| Destinataires | Techniciens et responsables du MSP. Le rôle d'analyse en lecture seule n'accède ni aux identités ni aux contenus originaux |
+| Destinataires | Techniciens et responsables du MSP. Le rôle d'analyse en lecture seule n'accède ni aux identités ni aux contenus originaux. Via l'API de données (Issue #87), un compte « client » ne lit que les tickets de son entreprise (autorisation au niveau de l'objet) |
 | Transfert hors UE | Aucun. La base PostgreSQL est hébergée par le MSP. L'hébergeur de pré-production reste à choisir (voir [Points ouverts](#points-ouverts)) |
 | Durée de conservation | Identité : 3 ans après le dernier ticket du demandeur. Contenu original : 3 ans après la clôture du ticket. Texte masqué, pseudonyme et métadonnées : pas de durée fixée (voir points ouverts). Secrets : jamais stockés |
-| Mesures de sécurité | Identité et contenu original dans des tables séparées, **chiffrés** dans l'application. Nom d'hôte des équipements pseudonymisé. Texte d'analyse **masqué**. Rôles PostgreSQL séparés (`triage_app`, `triage_readonly`). Secrets collés dans un ticket détectés et masqués à l'import |
+| Mesures de sécurité | Identité et contenu original dans des tables séparées, **chiffrés** dans l'application. Nom d'hôte des équipements pseudonymisé. Texte d'analyse **masqué**. Rôles PostgreSQL séparés (`triage_app`, `triage_readonly`). Secrets collés dans un ticket détectés et masqués à l'import. **API de données** : réponses limitées par des modèles qui excluent pseudonymes, chiffrés et contenus originaux ; l'identité n'est déchiffrée qu'à la demande, pour les rôles responsable et administrateur seulement, et **chaque lecture est inscrite** dans le journal des accès (qui, quand, quel demandeur, jamais la valeur) ; texte des tickets jamais écrit dans les journaux (testé) |
 
 ## T2 Comptes des utilisateurs et traçabilité des décisions
 

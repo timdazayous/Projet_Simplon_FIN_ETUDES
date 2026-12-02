@@ -1,0 +1,4203 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API de données — Triage IA des tickets MSP",
+    "description": "\nAPI de données du projet de triage IA des tickets d'un MSP.\n\n## Authentification\n\n1. `POST /api/v1/auth/token` (formulaire OAuth2) renvoie un **jeton d'accès** (JWT, 15 minutes par\n   défaut) et un **jeton de rafraîchissement** (7 jours par défaut, à usage unique).\n2. Chaque requête protégée envoie `Authorization: Bearer <jeton d'accès>`.\n3. `POST /api/v1/auth/refresh` échange le jeton de rafraîchissement contre une nouvelle paire.\n   Un jeton déjà utilisé qui revient révoque toute la session.\n4. `POST /api/v1/auth/logout` révoque la session.\n\n## Rôles\n\n| Rôle | Accès |\n|---|---|\n| `client` | Uniquement les données de **son** entreprise |\n| `technicien` | Toutes les entreprises, sans les identités des demandeurs |\n| `responsable` | Comme le technicien, plus les identités (chaque lecture est journalisée) |\n| `administrateur` | Tous les droits |\n\nRéponses d'erreur : `401` jeton absent, invalide ou expiré ; `403` droits insuffisants ;\n`404` objet absent **ou d'une autre entreprise que celle du compte client** (même réponse) ;\n`422` paramètre invalide ; `429` trop de tentatives de connexion (5 par minute et par adresse IP).\n\n## Données\n\nAPI en **lecture seule**. Listes paginées (`page`, `page_size` de 100 au plus, une demande plus\ngrande étant ramenée à 100 avec l'en-tête `X-Page-Size-Adjusted` ; réponse\n`{items, total, page, page_size, pages}`). Statistiques calculées par la base, sur une période\nde 1 100 jours au plus par défaut (variable `STATS_MAX_PERIOD_DAYS`). Les textes (`objet`,\n`contenu`) sont ceux déjà masqués à l'import ; aucune réponse ne contient de haché, de\npseudonyme ni de valeur chiffrée. L'identité d'un demandeur n'est lisible que par les rôles\n`responsable` et `administrateur`, et chaque lecture est journalisée. Aucune inscription\npublique : les comptes sont créés par un administrateur.\n",
+    "version": "0.2.0"
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "Supervision"
+        ],
+        "summary": "État de l'API",
+        "description": "Répond 200 si l'API et la base répondent, 503 sinon. Aucune donnée n'est exposée.",
+        "operationId": "health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Base injoignable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/token": {
+      "post": {
+        "tags": [
+          "Authentification"
+        ],
+        "summary": "Se connecter",
+        "description": "Formulaire OAuth2 (`username` = courriel professionnel, `password`). Limité par adresse IP. La réponse est identique pour un compte inconnu, un mauvais mot de passe et un compte désactivé.",
+        "operationId": "login_api_v1_auth_token_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_login_api_v1_auth_token_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Identifiants invalides",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Trop de tentatives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "Authentification"
+        ],
+        "summary": "Renouveler les jetons",
+        "description": "Échange un jeton de rafraîchissement contre une nouvelle paire (rotation : l'ancien ne sert qu'une fois). Présenter un jeton déjà utilisé révoque toute la session.",
+        "operationId": "refresh_api_v1_auth_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton invalide ou réutilisé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Authentification"
+        ],
+        "summary": "Se déconnecter",
+        "description": "Révoque la session du jeton de rafraîchissement présenté.",
+        "operationId": "logout_api_v1_auth_logout_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Jeton invalide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "Authentification"
+        ],
+        "summary": "Compte connecté",
+        "operationId": "me_api_v1_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent ou invalide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tickets": {
+      "get": {
+        "tags": [
+          "Tickets"
+        ],
+        "summary": "Lister les tickets",
+        "description": "Liste paginée (100 au plus par page), du plus récent au plus ancien. **Rôles** : tous ; un compte `client` ne reçoit que les tickets de son entreprise (l'entreprise vient du compte : `id_client` ne peut que la confirmer, sinon 404).",
+        "operationId": "list_tickets_api_v1_tickets_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "statut",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "nouveau",
+                    "en_cours",
+                    "en_attente",
+                    "resolu",
+                    "clos"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Statut"
+            }
+          },
+          {
+            "name": "categorie",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "network",
+                    "messaging",
+                    "workstation",
+                    "software",
+                    "accounts",
+                    "printing",
+                    "infrastructure",
+                    "backup",
+                    "security",
+                    "telephony",
+                    "procurement",
+                    "admin_billing"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Categorie"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "incident",
+                    "service_request",
+                    "information"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "name": "priorite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "P1",
+                    "P2",
+                    "P3",
+                    "P4"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Priorite"
+            }
+          },
+          {
+            "name": "equipe",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "service_desk",
+                    "systems_network",
+                    "cloud_collab",
+                    "security",
+                    "procurement",
+                    "account_management"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Equipe"
+            }
+          },
+          {
+            "name": "nature",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ticket",
+                    "alerte"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nature"
+            }
+          },
+          {
+            "name": "id_client",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Entreprise (personnel du MSP).",
+              "title": "Id Client"
+            },
+            "description": "Entreprise (personnel du MSP)."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "description": "Numéro de page, dès 1.",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Numéro de page, dès 1."
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Premier jour inclus (date d'ouverture).",
+              "title": "Date From"
+            },
+            "description": "Premier jour inclus (date d'ouverture)."
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dernier jour inclus (date d'ouverture).",
+              "title": "Date To"
+            },
+            "description": "Dernier jour inclus (date d'ouverture)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TicketSummary_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          },
+          "404": {
+            "description": "Objet inexistant, ou appartenant à une autre entreprise que celle du compte client (même réponse : l'appelant ne peut pas deviner qu'il existe)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tickets/{id_ticket}": {
+      "get": {
+        "tags": [
+          "Tickets"
+        ],
+        "summary": "Détail d'un ticket",
+        "description": "Le ticket, ses 100 premiers événements (du plus ancien au plus récent) et les produits cités. **Rôles** : tous ; un ticket d'une autre entreprise que celle du compte `client` répond 404, comme un ticket inexistant. Un client ne voit ni les notes internes ni l'identifiant du demandeur.",
+        "operationId": "get_ticket_api_v1_tickets__id_ticket__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_ticket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "Identifiant numérique, dès 1.",
+              "title": "Id Ticket"
+            },
+            "description": "Identifiant numérique, dès 1."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          },
+          "404": {
+            "description": "Objet inexistant, ou appartenant à une autre entreprise que celle du compte client (même réponse : l'appelant ne peut pas deviner qu'il existe)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tickets/{id_ticket}/evenements": {
+      "get": {
+        "tags": [
+          "Tickets"
+        ],
+        "summary": "Événements d'un ticket",
+        "description": "Messages, réponses, notes et alertes du ticket, du plus ancien au plus récent, paginés. **Rôles** : tous ; mêmes règles d'accès que le détail (404 hors de l'entreprise du compte `client`, notes internes masquées pour lui).",
+        "operationId": "list_ticket_events_api_v1_tickets__id_ticket__evenements_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_ticket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "Identifiant numérique, dès 1.",
+              "title": "Id Ticket"
+            },
+            "description": "Identifiant numérique, dès 1."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "description": "Numéro de page, dès 1.",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Numéro de page, dès 1."
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_EvenementOut_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          },
+          "404": {
+            "description": "Objet inexistant, ou appartenant à une autre entreprise que celle du compte client (même réponse : l'appelant ne peut pas deviner qu'il existe)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clients": {
+      "get": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Lister les clients",
+        "description": "Entreprises clientes du MSP, paginées, triées par raison sociale. **Rôles** : tous ; un compte `client` ne reçoit que **son** entreprise.",
+        "operationId": "list_clients_api_v1_clients_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "actif",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actif"
+            }
+          },
+          {
+            "name": "code_contrat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "essential",
+                    "standard",
+                    "premium"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Code Contrat"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "description": "Numéro de page, dès 1.",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Numéro de page, dès 1."
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ClientOut_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          }
+        }
+      }
+    },
+    "/api/v1/clients/{id_client}": {
+      "get": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Détail d'un client",
+        "description": "L'entreprise et son niveau de contrat. **Rôles** : tous ; un compte `client` qui demande une autre entreprise que la sienne reçoit 404.",
+        "operationId": "get_client_api_v1_clients__id_client__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_client",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "Identifiant numérique, dès 1.",
+              "title": "Id Client"
+            },
+            "description": "Identifiant numérique, dès 1."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          },
+          "404": {
+            "description": "Objet inexistant, ou appartenant à une autre entreprise que celle du compte client (même réponse : l'appelant ne peut pas deviner qu'il existe)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/referentiels/categories": {
+      "get": {
+        "tags": [
+          "Référentiels"
+        ],
+        "summary": "Catégories de tickets",
+        "description": "Les 12 catégories de la taxonomie. **Rôles** : tous (données communes, sans information personnelle).",
+        "operationId": "list_categories_api_v1_referentiels_categories_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategorieOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Categories Api V1 Referentiels Categories Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/referentiels/types": {
+      "get": {
+        "tags": [
+          "Référentiels"
+        ],
+        "summary": "Types de tickets",
+        "description": "Incident, demande de service, information. **Rôles** : tous (données communes, sans information personnelle).",
+        "operationId": "list_types_api_v1_referentiels_types_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CodeLibelle"
+                  },
+                  "type": "array",
+                  "title": "Response List Types Api V1 Referentiels Types Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/referentiels/priorites": {
+      "get": {
+        "tags": [
+          "Référentiels"
+        ],
+        "summary": "Priorités",
+        "description": "P1 à P4, de la plus urgente à la moins urgente. **Rôles** : tous (données communes, sans information personnelle).",
+        "operationId": "list_priorities_api_v1_referentiels_priorites_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PrioriteOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Priorities Api V1 Referentiels Priorites Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/referentiels/equipes": {
+      "get": {
+        "tags": [
+          "Référentiels"
+        ],
+        "summary": "Équipes",
+        "description": "Les équipes du MSP vers lesquelles les tickets sont routés. **Rôles** : tous (données communes, sans information personnelle).",
+        "operationId": "list_teams_api_v1_referentiels_equipes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CodeLibelle"
+                  },
+                  "type": "array",
+                  "title": "Response List Teams Api V1 Referentiels Equipes Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/referentiels/contrats": {
+      "get": {
+        "tags": [
+          "Référentiels"
+        ],
+        "summary": "Niveaux de contrat et SLA",
+        "description": "Chaque niveau de contrat avec le délai de résolution garanti (en heures) par priorité. **Rôles** : tous (données communes, sans information personnelle).",
+        "operationId": "list_contracts_api_v1_referentiels_contrats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ContratSla"
+                  },
+                  "type": "array",
+                  "title": "Response List Contracts Api V1 Referentiels Contrats Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/referentiels/produits": {
+      "get": {
+        "tags": [
+          "Référentiels"
+        ],
+        "summary": "Produits suivis",
+        "description": "Produits dont les versions et fins de support sont suivies. **Rôles** : tous (données communes, sans information personnelle).",
+        "operationId": "list_products_api_v1_referentiels_produits_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "famille",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Famille"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "description": "Numéro de page, dès 1.",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Numéro de page, dès 1."
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ProduitOut_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          }
+        }
+      }
+    },
+    "/api/v1/referentiels/produits/{code}/versions": {
+      "get": {
+        "tags": [
+          "Référentiels"
+        ],
+        "summary": "Versions d'un produit",
+        "description": "Versions, dates de sortie et de fin de support. **Rôles** : tous (données communes, sans information personnelle).",
+        "operationId": "list_product_versions_api_v1_referentiels_produits__code__versions_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Code ou référence.",
+              "title": "Code"
+            },
+            "description": "Code ou référence."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "description": "Numéro de page, dès 1.",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Numéro de page, dès 1."
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_VersionProduitOut_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          },
+          "404": {
+            "description": "Objet inexistant, ou appartenant à une autre entreprise que celle du compte client (même réponse : l'appelant ne peut pas deviner qu'il existe)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/referentiels/avis-securite": {
+      "get": {
+        "tags": [
+          "Référentiels"
+        ],
+        "summary": "Avis de sécurité du CERT-FR",
+        "description": "Du plus récent au plus ancien. Le filtre `produit` garde les avis qui concernent une version de ce produit. **Rôles** : tous (données communes, sans information personnelle).",
+        "operationId": "list_advisories_api_v1_referentiels_avis_securite_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "produit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Code produit concerné.",
+              "title": "Produit"
+            },
+            "description": "Code produit concerné."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "description": "Numéro de page, dès 1.",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Numéro de page, dès 1."
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Premier jour inclus (date d'ouverture).",
+              "title": "Date From"
+            },
+            "description": "Premier jour inclus (date d'ouverture)."
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dernier jour inclus (date d'ouverture).",
+              "title": "Date To"
+            },
+            "description": "Dernier jour inclus (date d'ouverture)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AvisSummary_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          }
+        }
+      }
+    },
+    "/api/v1/referentiels/avis-securite/{reference}": {
+      "get": {
+        "tags": [
+          "Référentiels"
+        ],
+        "summary": "Détail d'un avis de sécurité",
+        "description": "Résumé, CVE et versions de produits concernées. **Rôles** : tous (données communes, sans information personnelle).",
+        "operationId": "get_advisory_api_v1_referentiels_avis_securite__reference__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reference",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Code ou référence.",
+              "title": "Reference"
+            },
+            "description": "Code ou référence."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvisDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          },
+          "404": {
+            "description": "Objet inexistant, ou appartenant à une autre entreprise que celle du compte client (même réponse : l'appelant ne peut pas deviner qu'il existe)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/referentiels/problemes-connus": {
+      "get": {
+        "tags": [
+          "Référentiels"
+        ],
+        "summary": "Problèmes connus de Windows",
+        "description": "Du plus récent au plus ancien. **Rôles** : tous (données communes, sans information personnelle).",
+        "operationId": "list_known_issues_api_v1_referentiels_problemes_connus_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "statut",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Statut"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "description": "Numéro de page, dès 1.",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Numéro de page, dès 1."
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Premier jour inclus (date d'ouverture).",
+              "title": "Date From"
+            },
+            "description": "Premier jour inclus (date d'ouverture)."
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dernier jour inclus (date d'ouverture).",
+              "title": "Date To"
+            },
+            "description": "Dernier jour inclus (date d'ouverture)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ProblemeSummary_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          }
+        }
+      }
+    },
+    "/api/v1/referentiels/problemes-connus/{id_probleme}": {
+      "get": {
+        "tags": [
+          "Référentiels"
+        ],
+        "summary": "Détail d'un problème connu",
+        "description": "Articles de la base de connaissances et versions concernées. **Rôles** : tous (données communes, sans information personnelle).",
+        "operationId": "get_known_issue_api_v1_referentiels_problemes_connus__id_probleme__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_probleme",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Code ou référence.",
+              "title": "Id Probleme"
+            },
+            "description": "Code ou référence."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemeDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          },
+          "404": {
+            "description": "Objet inexistant, ou appartenant à une autre entreprise que celle du compte client (même réponse : l'appelant ne peut pas deviner qu'il existe)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/statistiques/volumes": {
+      "get": {
+        "tags": [
+          "Statistiques"
+        ],
+        "summary": "Volumes de tickets",
+        "description": "Nombre de tickets ouverts sur la période, par mois, catégorie, priorité ou client. Période bornée (1 100 jours, réglable ; défaut : 365 derniers jours). **Rôles** : tous ; un compte `client` ne compte que les tickets de son entreprise.",
+        "operationId": "volumes_api_v1_statistiques_volumes_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_by",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "mois",
+                "categorie",
+                "priorite",
+                "client"
+              ],
+              "type": "string",
+              "title": "Group By"
+            }
+          },
+          {
+            "name": "id_client",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Entreprise (un compte client ne peut donner que la sienne).",
+              "title": "Id Client"
+            },
+            "description": "Entreprise (un compte client ne peut donner que la sienne)."
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Premier jour inclus. Défaut : 365 jours avant `date_to`.",
+              "title": "Date From"
+            },
+            "description": "Premier jour inclus. Défaut : 365 jours avant `date_to`."
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dernier jour inclus. Défaut : aujourd'hui (UTC).",
+              "title": "Date To"
+            },
+            "description": "Dernier jour inclus. Défaut : aujourd'hui (UTC)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VolumeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          },
+          "404": {
+            "description": "Objet inexistant, ou appartenant à une autre entreprise que celle du compte client (même réponse : l'appelant ne peut pas deviner qu'il existe)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/statistiques/delais-resolution": {
+      "get": {
+        "tags": [
+          "Statistiques"
+        ],
+        "summary": "Délai moyen de résolution",
+        "description": "Durée moyenne, en heures, entre l'ouverture et la résolution des tickets **résolus** ouverts sur la période, au total ou par priorité ou catégorie. **Rôles** : tous ; un compte `client` ne compte que son entreprise.",
+        "operationId": "resolution_delays_api_v1_statistiques_delais_resolution_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "priorite",
+                    "categorie"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group By"
+            }
+          },
+          {
+            "name": "id_client",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Entreprise (un compte client ne peut donner que la sienne).",
+              "title": "Id Client"
+            },
+            "description": "Entreprise (un compte client ne peut donner que la sienne)."
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Premier jour inclus. Défaut : 365 jours avant `date_to`.",
+              "title": "Date From"
+            },
+            "description": "Premier jour inclus. Défaut : 365 jours avant `date_to`."
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dernier jour inclus. Défaut : aujourd'hui (UTC).",
+              "title": "Date To"
+            },
+            "description": "Dernier jour inclus. Défaut : aujourd'hui (UTC)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelaiResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          },
+          "404": {
+            "description": "Objet inexistant, ou appartenant à une autre entreprise que celle du compte client (même réponse : l'appelant ne peut pas deviner qu'il existe)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/statistiques/sla": {
+      "get": {
+        "tags": [
+          "Statistiques"
+        ],
+        "summary": "Respect des SLA",
+        "description": "Pour chaque priorité, part des tickets résolus avant leur échéance (`date_resolution` au plus égale à `echeance`). Les tickets sans échéance ou non résolus ne sont pas comptés. **Rôles** : tous ; un compte `client` ne compte que son entreprise.",
+        "operationId": "sla_compliance_api_v1_statistiques_sla_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_client",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Entreprise (un compte client ne peut donner que la sienne).",
+              "title": "Id Client"
+            },
+            "description": "Entreprise (un compte client ne peut donner que la sienne)."
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Premier jour inclus. Défaut : 365 jours avant `date_to`.",
+              "title": "Date From"
+            },
+            "description": "Premier jour inclus. Défaut : 365 jours avant `date_to`."
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dernier jour inclus. Défaut : aujourd'hui (UTC).",
+              "title": "Date To"
+            },
+            "description": "Dernier jour inclus. Défaut : aujourd'hui (UTC)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlaResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          },
+          "404": {
+            "description": "Objet inexistant, ou appartenant à une autre entreprise que celle du compte client (même réponse : l'appelant ne peut pas deviner qu'il existe)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demandeurs/{id_demandeur}/identite": {
+      "get": {
+        "tags": [
+          "Identités"
+        ],
+        "summary": "Identité d'un demandeur (données personnelles)",
+        "description": "Nom, prénom, courriel et téléphone déchiffrés. **Rôles** : `responsable` et `administrateur` seulement (403 pour un technicien ou un client). Chaque lecture est inscrite au journal des accès (qui, quand, quel demandeur ; jamais la valeur). 503 si la clé de déchiffrement n'est pas configurée.",
+        "operationId": "read_identity_api_v1_demandeurs__id_demandeur__identite_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_demandeur",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "Identifiant numérique, dès 1.",
+              "title": "Id Demandeur"
+            },
+            "description": "Identifiant numérique, dès 1."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentiteOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paramètre invalide (champ et motif, jamais la valeur reçue)"
+          },
+          "404": {
+            "description": "Objet inexistant, ou appartenant à une autre entreprise que celle du compte client (même réponse : l'appelant ne peut pas deviner qu'il existe)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Clé de déchiffrement non configurée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AvisDetail": {
+        "properties": {
+          "reference": {
+            "type": "string",
+            "title": "Reference",
+            "examples": [
+              "CERTFR-2026-AVI-0123"
+            ]
+          },
+          "titre": {
+            "type": "string",
+            "title": "Titre"
+          },
+          "date_publication": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Publication"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "resume": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume"
+          },
+          "cves": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cves"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionConcernee"
+            },
+            "type": "array",
+            "title": "Versions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reference",
+          "titre",
+          "date_publication",
+          "url",
+          "resume",
+          "cves",
+          "versions"
+        ],
+        "title": "AvisDetail"
+      },
+      "AvisSummary": {
+        "properties": {
+          "reference": {
+            "type": "string",
+            "title": "Reference",
+            "examples": [
+              "CERTFR-2026-AVI-0123"
+            ]
+          },
+          "titre": {
+            "type": "string",
+            "title": "Titre"
+          },
+          "date_publication": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Publication"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reference",
+          "titre",
+          "date_publication",
+          "url"
+        ],
+        "title": "AvisSummary"
+      },
+      "Body_login_api_v1_auth_token_post": {
+        "properties": {
+          "grant_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^password$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Type"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "title": "Password"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope",
+            "default": ""
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "client_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "format": "password",
+            "title": "Client Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "Body_login_api_v1_auth_token_post"
+      },
+      "CategorieOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "libelle": {
+            "type": "string",
+            "title": "Libelle"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "libelle",
+          "description"
+        ],
+        "title": "CategorieOut"
+      },
+      "ClientDetail": {
+        "properties": {
+          "id_client": {
+            "type": "integer",
+            "title": "Id Client"
+          },
+          "raison_sociale": {
+            "type": "string",
+            "title": "Raison Sociale"
+          },
+          "secteur": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secteur"
+          },
+          "date_souscription": {
+            "type": "string",
+            "format": "date",
+            "title": "Date Souscription"
+          },
+          "actif": {
+            "type": "boolean",
+            "title": "Actif"
+          },
+          "code_contrat": {
+            "type": "string",
+            "title": "Code Contrat"
+          },
+          "contrat": {
+            "$ref": "#/components/schemas/ContratOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_client",
+          "raison_sociale",
+          "secteur",
+          "date_souscription",
+          "actif",
+          "code_contrat",
+          "contrat"
+        ],
+        "title": "ClientDetail"
+      },
+      "ClientOut": {
+        "properties": {
+          "id_client": {
+            "type": "integer",
+            "title": "Id Client"
+          },
+          "raison_sociale": {
+            "type": "string",
+            "title": "Raison Sociale"
+          },
+          "secteur": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secteur"
+          },
+          "date_souscription": {
+            "type": "string",
+            "format": "date",
+            "title": "Date Souscription"
+          },
+          "actif": {
+            "type": "boolean",
+            "title": "Actif"
+          },
+          "code_contrat": {
+            "type": "string",
+            "title": "Code Contrat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_client",
+          "raison_sociale",
+          "secteur",
+          "date_souscription",
+          "actif",
+          "code_contrat"
+        ],
+        "title": "ClientOut"
+      },
+      "CodeLibelle": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "libelle": {
+            "type": "string",
+            "title": "Libelle"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "libelle"
+        ],
+        "title": "CodeLibelle"
+      },
+      "ContratOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "libelle": {
+            "type": "string",
+            "title": "Libelle"
+          },
+          "plage_couverture": {
+            "type": "string",
+            "title": "Plage Couverture"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "libelle",
+          "plage_couverture"
+        ],
+        "title": "ContratOut"
+      },
+      "ContratSla": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "libelle": {
+            "type": "string",
+            "title": "Libelle"
+          },
+          "plage_couverture": {
+            "type": "string",
+            "title": "Plage Couverture"
+          },
+          "sla": {
+            "items": {
+              "$ref": "#/components/schemas/SlaOut"
+            },
+            "type": "array",
+            "title": "Sla"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "libelle",
+          "plage_couverture",
+          "sla"
+        ],
+        "title": "ContratSla"
+      },
+      "DelaiItem": {
+        "properties": {
+          "cle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cle",
+            "description": "`null` pour le résultat global."
+          },
+          "libelle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Libelle"
+          },
+          "nombre_tickets": {
+            "type": "integer",
+            "title": "Nombre Tickets",
+            "description": "Tickets résolus pris en compte."
+          },
+          "delai_moyen_heures": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delai Moyen Heures"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cle",
+          "libelle",
+          "nombre_tickets",
+          "delai_moyen_heures"
+        ],
+        "title": "DelaiItem"
+      },
+      "DelaiResponse": {
+        "properties": {
+          "group_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group By"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DelaiItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_by",
+          "date_from",
+          "date_to",
+          "items"
+        ],
+        "title": "DelaiResponse"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "examples": [
+              "Identifiants invalides"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorResponse"
+      },
+      "EvenementOut": {
+        "properties": {
+          "id_evenement": {
+            "type": "integer",
+            "title": "Id Evenement"
+          },
+          "nature": {
+            "type": "string",
+            "title": "Nature",
+            "description": "`message_client`, `reponse_technicien`, `note` ou `alerte`."
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Date"
+          },
+          "contenu": {
+            "type": "string",
+            "title": "Contenu",
+            "description": "Texte déjà masqué à l'import."
+          },
+          "outil_supervision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outil Supervision"
+          },
+          "gravite_origine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gravite Origine"
+          },
+          "etat_alerte": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Etat Alerte"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_evenement",
+          "nature",
+          "date",
+          "contenu",
+          "outil_supervision",
+          "gravite_origine",
+          "etat_alerte"
+        ],
+        "title": "EvenementOut"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "examples": [
+              "ok"
+            ]
+          },
+          "database": {
+            "type": "string",
+            "title": "Database",
+            "examples": [
+              "ok"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "database"
+        ],
+        "title": "HealthResponse"
+      },
+      "IdentiteOut": {
+        "properties": {
+          "id_demandeur": {
+            "type": "integer",
+            "title": "Id Demandeur"
+          },
+          "nom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nom"
+          },
+          "prenom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prenom"
+          },
+          "courriel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Courriel"
+          },
+          "telephone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telephone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_demandeur",
+          "nom",
+          "prenom",
+          "courriel",
+          "telephone"
+        ],
+        "title": "IdentiteOut",
+        "description": "Données personnelles en clair : réservé aux rôles responsable et administrateur."
+      },
+      "Page_AvisSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AvisSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Nombre d'éléments après filtres, toutes pages confondues."
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "description": "Numéro de la page, à partir de 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size",
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "pages"
+        ],
+        "title": "Page[AvisSummary]"
+      },
+      "Page_ClientOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClientOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Nombre d'éléments après filtres, toutes pages confondues."
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "description": "Numéro de la page, à partir de 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size",
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "pages"
+        ],
+        "title": "Page[ClientOut]"
+      },
+      "Page_EvenementOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvenementOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Nombre d'éléments après filtres, toutes pages confondues."
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "description": "Numéro de la page, à partir de 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size",
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "pages"
+        ],
+        "title": "Page[EvenementOut]"
+      },
+      "Page_ProblemeSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemeSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Nombre d'éléments après filtres, toutes pages confondues."
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "description": "Numéro de la page, à partir de 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size",
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "pages"
+        ],
+        "title": "Page[ProblemeSummary]"
+      },
+      "Page_ProduitOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProduitOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Nombre d'éléments après filtres, toutes pages confondues."
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "description": "Numéro de la page, à partir de 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size",
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "pages"
+        ],
+        "title": "Page[ProduitOut]"
+      },
+      "Page_TicketSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TicketSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Nombre d'éléments après filtres, toutes pages confondues."
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "description": "Numéro de la page, à partir de 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size",
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "pages"
+        ],
+        "title": "Page[TicketSummary]"
+      },
+      "Page_VersionProduitOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VersionProduitOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Nombre d'éléments après filtres, toutes pages confondues."
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "description": "Numéro de la page, à partir de 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size",
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "pages"
+        ],
+        "title": "Page[VersionProduitOut]"
+      },
+      "PrioriteOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "libelle": {
+            "type": "string",
+            "title": "Libelle"
+          },
+          "rang": {
+            "type": "integer",
+            "title": "Rang",
+            "description": "1 = la plus urgente."
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "libelle",
+          "rang"
+        ],
+        "title": "PrioriteOut"
+      },
+      "ProblemeDetail": {
+        "properties": {
+          "id_probleme": {
+            "type": "string",
+            "title": "Id Probleme"
+          },
+          "titre": {
+            "type": "string",
+            "title": "Titre"
+          },
+          "statut": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statut"
+          },
+          "date_publication": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Publication"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "kb_origine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kb Origine"
+          },
+          "kb_correctif": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kb Correctif"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionConcernee"
+            },
+            "type": "array",
+            "title": "Versions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_probleme",
+          "titre",
+          "statut",
+          "date_publication",
+          "url",
+          "kb_origine",
+          "kb_correctif",
+          "versions"
+        ],
+        "title": "ProblemeDetail"
+      },
+      "ProblemeSummary": {
+        "properties": {
+          "id_probleme": {
+            "type": "string",
+            "title": "Id Probleme"
+          },
+          "titre": {
+            "type": "string",
+            "title": "Titre"
+          },
+          "statut": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statut"
+          },
+          "date_publication": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Publication"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_probleme",
+          "titre",
+          "statut",
+          "date_publication",
+          "url"
+        ],
+        "title": "ProblemeSummary"
+      },
+      "ProduitCite": {
+        "properties": {
+          "code_produit": {
+            "type": "string",
+            "title": "Code Produit"
+          },
+          "libelle": {
+            "type": "string",
+            "title": "Libelle"
+          },
+          "version_citee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Citee"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code_produit",
+          "libelle",
+          "version_citee"
+        ],
+        "title": "ProduitCite"
+      },
+      "ProduitOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "libelle": {
+            "type": "string",
+            "title": "Libelle"
+          },
+          "famille": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Famille"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "libelle",
+          "famille"
+        ],
+        "title": "ProduitOut"
+      },
+      "RefreshRequest": {
+        "properties": {
+          "refresh_token": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 20,
+            "title": "Refresh Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "refresh_token"
+        ],
+        "title": "RefreshRequest"
+      },
+      "SlaItem": {
+        "properties": {
+          "code_priorite": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Priorite"
+          },
+          "nombre_tickets": {
+            "type": "integer",
+            "title": "Nombre Tickets",
+            "description": "Tickets résolus ayant une échéance."
+          },
+          "respectes": {
+            "type": "integer",
+            "title": "Respectes",
+            "description": "Résolus avant leur échéance."
+          },
+          "taux_respect": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taux Respect",
+            "description": "Entre 0 et 1 ; `null` si aucun ticket."
+          }
+        },
+        "type": "object",
+        "required": [
+          "code_priorite",
+          "nombre_tickets",
+          "respectes",
+          "taux_respect"
+        ],
+        "title": "SlaItem"
+      },
+      "SlaOut": {
+        "properties": {
+          "code_priorite": {
+            "type": "string",
+            "title": "Code Priorite"
+          },
+          "delai_resolution_h": {
+            "type": "integer",
+            "title": "Delai Resolution H",
+            "description": "Délai de résolution garanti, en heures."
+          }
+        },
+        "type": "object",
+        "required": [
+          "code_priorite",
+          "delai_resolution_h"
+        ],
+        "title": "SlaOut"
+      },
+      "SlaResponse": {
+        "properties": {
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SlaItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date_from",
+          "date_to",
+          "items"
+        ],
+        "title": "SlaResponse"
+      },
+      "TicketDetail": {
+        "properties": {
+          "id_ticket": {
+            "type": "integer",
+            "title": "Id Ticket"
+          },
+          "reference_origine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Origine",
+            "description": "Identifiant dans l'outil d'origine."
+          },
+          "nature": {
+            "type": "string",
+            "title": "Nature",
+            "description": "`ticket` ou `alerte`."
+          },
+          "canal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canal"
+          },
+          "objet": {
+            "type": "string",
+            "title": "Objet",
+            "description": "Texte déjà masqué à l'import (balises `[NAME]`, `[SECRET]`)."
+          },
+          "statut": {
+            "type": "string",
+            "title": "Statut"
+          },
+          "date_ouverture": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Date Ouverture"
+          },
+          "date_resolution": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Resolution"
+          },
+          "date_cloture": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Cloture"
+          },
+          "echeance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Echeance",
+            "description": "Date limite du SLA, calculée à l'ouverture."
+          },
+          "id_client": {
+            "type": "integer",
+            "title": "Id Client"
+          },
+          "code_categorie": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Categorie"
+          },
+          "code_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Type"
+          },
+          "code_priorite": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Priorite"
+          },
+          "code_equipe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Equipe"
+          },
+          "id_demandeur": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Demandeur",
+            "description": "Identifiant interne du demandeur. Toujours `null` pour un compte client."
+          },
+          "nombre_evenements": {
+            "type": "integer",
+            "title": "Nombre Evenements",
+            "description": "Événements visibles par l'appelant, au total."
+          },
+          "evenements": {
+            "items": {
+              "$ref": "#/components/schemas/EvenementOut"
+            },
+            "type": "array",
+            "title": "Evenements",
+            "description": "Les 100 premiers, du plus ancien au plus récent ; la suite est paginée dans `/tickets/{id_ticket}/evenements`."
+          },
+          "produits": {
+            "items": {
+              "$ref": "#/components/schemas/ProduitCite"
+            },
+            "type": "array",
+            "title": "Produits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_ticket",
+          "reference_origine",
+          "nature",
+          "canal",
+          "objet",
+          "statut",
+          "date_ouverture",
+          "date_resolution",
+          "date_cloture",
+          "echeance",
+          "id_client",
+          "code_categorie",
+          "code_type",
+          "code_priorite",
+          "code_equipe",
+          "id_demandeur",
+          "nombre_evenements",
+          "evenements",
+          "produits"
+        ],
+        "title": "TicketDetail",
+        "examples": [
+          {
+            "canal": "support_email",
+            "code_categorie": "messaging",
+            "code_equipe": "cloud_collab",
+            "code_priorite": "P2",
+            "code_type": "incident",
+            "date_ouverture": "2026-03-14T09:30:00Z",
+            "echeance": "2026-03-14T21:30:00Z",
+            "id_client": 7,
+            "id_ticket": 1042,
+            "nature": "ticket",
+            "objet": "Impossible d'ouvrir la boîte de [NAME]",
+            "reference_origine": "glpi-3881",
+            "statut": "en_cours"
+          }
+        ]
+      },
+      "TicketSummary": {
+        "properties": {
+          "id_ticket": {
+            "type": "integer",
+            "title": "Id Ticket"
+          },
+          "reference_origine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Origine",
+            "description": "Identifiant dans l'outil d'origine."
+          },
+          "nature": {
+            "type": "string",
+            "title": "Nature",
+            "description": "`ticket` ou `alerte`."
+          },
+          "canal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canal"
+          },
+          "objet": {
+            "type": "string",
+            "title": "Objet",
+            "description": "Texte déjà masqué à l'import (balises `[NAME]`, `[SECRET]`)."
+          },
+          "statut": {
+            "type": "string",
+            "title": "Statut"
+          },
+          "date_ouverture": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Date Ouverture"
+          },
+          "date_resolution": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Resolution"
+          },
+          "date_cloture": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Cloture"
+          },
+          "echeance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Echeance",
+            "description": "Date limite du SLA, calculée à l'ouverture."
+          },
+          "id_client": {
+            "type": "integer",
+            "title": "Id Client"
+          },
+          "code_categorie": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Categorie"
+          },
+          "code_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Type"
+          },
+          "code_priorite": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Priorite"
+          },
+          "code_equipe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Equipe"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_ticket",
+          "reference_origine",
+          "nature",
+          "canal",
+          "objet",
+          "statut",
+          "date_ouverture",
+          "date_resolution",
+          "date_cloture",
+          "echeance",
+          "id_client",
+          "code_categorie",
+          "code_type",
+          "code_priorite",
+          "code_equipe"
+        ],
+        "title": "TicketSummary",
+        "examples": [
+          {
+            "canal": "support_email",
+            "code_categorie": "messaging",
+            "code_equipe": "cloud_collab",
+            "code_priorite": "P2",
+            "code_type": "incident",
+            "date_ouverture": "2026-03-14T09:30:00Z",
+            "echeance": "2026-03-14T21:30:00Z",
+            "id_client": 7,
+            "id_ticket": 1042,
+            "nature": "ticket",
+            "objet": "Impossible d'ouvrir la boîte de [NAME]",
+            "reference_origine": "glpi-3881",
+            "statut": "en_cours"
+          }
+        ]
+      },
+      "TokenResponse": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token",
+            "description": "Jeton d'accès (JWT), à envoyer dans « Authorization »."
+          },
+          "refresh_token": {
+            "type": "string",
+            "title": "Refresh Token",
+            "description": "Jeton de rafraîchissement, à garder secret."
+          },
+          "token_type": {
+            "type": "string",
+            "title": "Token Type",
+            "default": "bearer"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In",
+            "description": "Durée de vie du jeton d'accès, en secondes."
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token",
+          "refresh_token",
+          "expires_in"
+        ],
+        "title": "TokenResponse"
+      },
+      "UserResponse": {
+        "properties": {
+          "id_utilisateur": {
+            "type": "integer",
+            "title": "Id Utilisateur"
+          },
+          "courriel_pro": {
+            "type": "string",
+            "title": "Courriel Pro"
+          },
+          "nom_affiche": {
+            "type": "string",
+            "title": "Nom Affiche"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "id_client": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Client",
+            "description": "Entreprise du compte, pour le rôle « client »."
+          },
+          "code_equipe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Equipe",
+            "description": "Équipe, pour le rôle « technicien »."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_utilisateur",
+          "courriel_pro",
+          "nom_affiche",
+          "role",
+          "id_client",
+          "code_equipe"
+        ],
+        "title": "UserResponse",
+        "description": "Le compte connecté. Le haché du mot de passe n'est jamais exposé."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VersionConcernee": {
+        "properties": {
+          "code_produit": {
+            "type": "string",
+            "title": "Code Produit"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code_produit",
+          "version"
+        ],
+        "title": "VersionConcernee"
+      },
+      "VersionProduitOut": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "libelle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Libelle"
+          },
+          "date_sortie": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Sortie"
+          },
+          "fin_support_actif": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fin Support Actif"
+          },
+          "fin_support_securite": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fin Support Securite"
+          },
+          "lts": {
+            "type": "boolean",
+            "title": "Lts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "libelle",
+          "date_sortie",
+          "fin_support_actif",
+          "fin_support_securite",
+          "lts"
+        ],
+        "title": "VersionProduitOut"
+      },
+      "VolumeItem": {
+        "properties": {
+          "cle": {
+            "type": "string",
+            "title": "Cle",
+            "description": "Mois (`2026-03`), code de catégorie ou de priorité, id client."
+          },
+          "libelle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Libelle",
+            "description": "Libellé lisible de la clé, s'il existe."
+          },
+          "nombre": {
+            "type": "integer",
+            "title": "Nombre"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cle",
+          "libelle",
+          "nombre"
+        ],
+        "title": "VolumeItem"
+      },
+      "VolumeResponse": {
+        "properties": {
+          "group_by": {
+            "type": "string",
+            "title": "Group By"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Somme des nombres de la liste."
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VolumeItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_by",
+          "date_from",
+          "date_to",
+          "total",
+          "items"
+        ],
+        "title": "VolumeResponse"
+      }
+    },
+    "securitySchemes": {
+      "OAuth2PasswordBearer": {
+        "type": "oauth2",
+        "flows": {
+          "password": {
+            "scopes": {},
+            "tokenUrl": "/api/v1/auth/token"
+          }
+        }
+      }
+    }
+  }
+}
