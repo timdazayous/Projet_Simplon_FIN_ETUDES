@@ -23,7 +23,7 @@ Ces choix ont été décidés par le développeur le 2 décembre 2026 :
 | Question | Décision | Raison | Alternative écartée |
 |---|---|---|---|
 | Écran pour les clients | **Non**, l'API seulement (US-13) | Le MSP a déjà un portail client (GLPI). Le front reste centré sur les techniciens et le responsable, ce qui concentre l'effort d'accessibilité. | Un écran « mes tickets », qui ajouterait une interface entière à rendre accessible |
-| Administration des comptes | **Script seulement** (US-14) | Elle est rare et réservée à l'administrateur. Un écran est une piste d'évolution. | Un écran d'administration dans le front |
+| Administration des comptes | **Un écran réservé à l'administrateur** (US-14) | Plus simple et plus sûr qu'une ligne de commande pour un responsable non développeur. Démontre aussi la gestion des droits dans l'application (C17). Le script reste pour créer le premier compte administrateur | Le script seul : rapide, mais réservé à quelqu'un qui a accès au serveur et au `.env` |
 
 ## Objectifs d'accessibilité
 
@@ -59,7 +59,7 @@ Les audits automatiques entreront dans la CI de l'application (phase 4). Les tes
 | US-11 | Lecture journalisée d'une identité | Responsable | Must | **Fait** | #86, #87 |
 | US-12 | Connexion et session | Tous | Must | API faite, écran à faire | #100 |
 | US-13 | Un client ne voit que ses tickets | Client | Should | **Fait** (API) | #86, #87 |
-| US-14 | Création et désactivation des comptes | Administrateur | Must | **Fait** (script) | #86 |
+| US-14 | Administration des comptes | Administrateur | Should | Création par script faite, écran à faire | #106 |
 | US-15 | Données de référence sur un ticket | Technicien | Should | API faite, écran à faire | #101 |
 
 ## A. Tri automatique
@@ -364,13 +364,49 @@ Scénario : ticket d'une autre entreprise
 
 **Compétences** : C5 (OWASP API1).
 
-### US-14 : création et désactivation des comptes (faite, script)
+### US-14 : administration des comptes
 
-**En tant qu'**administrateur, **je veux** créer et désactiver des comptes avec leur rôle, **afin de** contrôler qui accède à l'application.
+**En tant qu'**administrateur, **je veux** créer, modifier et désactiver les comptes et leur rôle depuis l'interface, **afin de** contrôler qui accède à l'application sans passer par la ligne de commande.
 
-**Réalisé** : `scripts/create_user.py`, qui hache les mots de passe en Argon2id (#86).
+**Contexte** : aujourd'hui, un compte se crée seulement avec `scripts/create_user.py` (#86), qui demande un accès au serveur et au `.env`. Le script reste utile pour créer le **premier** compte administrateur, à l'installation. L'écran demande des endpoints d'écriture, réservés au rôle administrateur (l'API de données est en lecture seule).
 
-**Compétences** : C5.
+```gherkin
+Scénario : créer un compte technicien
+  Étant donné un compte administrateur connecté
+  Quand je crée le compte « Camille Martin », rôle technicien, équipe « infrastructure »
+  Alors le compte est créé, avec un mot de passe provisoire à changer à la première connexion
+  Et la création est inscrite au journal (qui, quand, quel compte), sans le mot de passe
+
+Scénario : désactiver un compte
+  Étant donné un technicien qui quitte le MSP
+  Quand je désactive son compte
+  Alors il ne peut plus se connecter
+  Et ses sessions en cours sont révoquées
+  Et ses décisions passées restent rattachées à son compte
+
+Scénario : accès refusé
+  Étant donné un compte responsable
+  Quand il ouvre l'écran d'administration ou appelle ses endpoints
+  Alors il reçoit 403
+
+Scénario : dernier administrateur
+  Étant donné qu'il ne reste qu'un administrateur actif
+  Quand il tente de se désactiver ou de changer son propre rôle
+  Alors l'action est refusée avec un message explicatif
+```
+
+**Critères d'acceptation** :
+
+- Seul le rôle administrateur y accède (OWASP API5 : contrôle d'accès par fonction). Un compte client doit toujours être rattaché à une entreprise, et un technicien à une équipe.
+- Les mots de passe sont hachés en Argon2id et ne sont jamais affichés après leur création, ni écrits dans les journaux.
+- Une désactivation n'efface rien : l'anonymisation suit la règle du registre (un an après le départ).
+- **Accessibilité** :
+  - les champs du formulaire ont une étiquette (3.3.2) ;
+  - les erreurs sont décrites en texte, à côté du champ (3.3.1) ;
+  - une action irréversible demande une confirmation accessible au clavier (2.1.1) ;
+  - le résultat est annoncé par un message d'état (4.1.3).
+
+**Compétences** : C17 (gestion des droits et des accès), C10.
 
 ## F. Données de référence
 

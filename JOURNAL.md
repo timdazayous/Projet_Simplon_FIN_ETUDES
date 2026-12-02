@@ -393,8 +393,8 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
   - scénarios « Étant donné / Quand / Alors » ;
   - priorité MoSCoW ;
   - objectif d'accessibilité RGAA 4.1 niveau AA (WCAG 2.1 A et AA).
-- Une Issue `user-story` par story restant à faire (#91 à #101), dans le backlog du Project, avec un champ MoSCoW.
-- **Pas d'écran client** (l'API seulement) et **pas d'écran d'administration** (le script seulement).
+- Une Issue `user-story` par story restant à faire (#91 à #101, #106), dans le backlog du Project, avec un champ MoSCoW.
+- **Pas d'écran client** (l'API seulement). **Un écran d'administration des comptes** (US-14, #106) : le développeur l'a préféré au script seul. Le script reste pour créer le premier administrateur.
 - **Taiga écarté** : il ferait double emploi avec le GitHub Project, qui relie une story à la PR qui la réalise.
 - **Durées de conservation validées** :
   - ticket résolu lu comme clos à 30 jours ;
