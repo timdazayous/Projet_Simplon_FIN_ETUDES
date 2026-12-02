@@ -35,6 +35,8 @@ Si une étape échoue, les suivantes ne sont pas exécutées et la CI est rouge.
 Le job `valider-compose-glpi` exécute `docker compose -f infra/glpi/docker-compose.yml config -q` avec des mots de passe factices passés par variables d'environnement. Il vérifie la syntaxe et l'interpolation du fichier sans démarrer de conteneur ni télécharger d'image : il dure quelques secondes (compétence C15, configuration d'environnement versionnée et validée).
 
 
+Le job `build-api-image` construit l'image Docker de l'API (`docker build`, sans publication, Issue #102) puis vérifie que le processus ne tourne pas en root et que l'image ne contient ni `.env` ni `data/`. Il détecte un `Dockerfile` cassé avant la fusion (compétences C5 et C19). Voir [le conteneur de l'API](api/conteneur-monitoring.md).
+
 Le job `spark-tests` exécute les 11 tests Spark (`tests/test_bigdata_spark.py` : requêtes Spark SQL et extraction, compétences C1 et C2) :
 
 1. **`actions/setup-java@v5`** : Java 21, distribution `temurin`, comme l'image `spark:4.1.1-java21-python3` de la stack locale.

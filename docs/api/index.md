@@ -5,6 +5,7 @@ Cette page décrit le **socle de l'API de données** (Issue #86, compétence C5 
 - [Spécifications de l'API de données](specifications.md) : chaque endpoint, ses filtres, ses rôles et ses codes de réponse ;
 - [Requêtes SQL et performances](requetes.md) : les requêtes, les index et les plans d'exécution mesurés ;
 - [Accès direct à la base](acces-base.md) : lire la base avec le rôle `triage_readonly`.
+- [Conteneur et supervision](conteneur-monitoring.md) : l'API dans Docker et sa surveillance par Uptime Kuma.
 
 La description OpenAPI complète est publiée avec le site : [openapi.json](openapi.json) (elle est aussi servie par l'API elle-même, sur `/docs`).
 
