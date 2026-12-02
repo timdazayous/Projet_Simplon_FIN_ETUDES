@@ -61,10 +61,11 @@ Réponses d'erreur : `401` jeton absent, invalide ou expiré ; `403` droits insu
 API en **lecture seule**. Listes paginées (`page`, `page_size` de 100 au plus, une demande plus
 grande étant ramenée à 100 avec l'en-tête `X-Page-Size-Adjusted` ; réponse
 `{items, total, page, page_size, pages}`). Statistiques calculées par la base, sur une période
-de 1 100 jours au plus. Les textes (`objet`, `contenu`) sont ceux déjà masqués à l'import ;
-aucune réponse ne contient de haché, de pseudonyme ni de valeur chiffrée. L'identité d'un
-demandeur n'est lisible que par les rôles `responsable` et `administrateur`, et chaque lecture
-est journalisée. Aucune inscription publique : les comptes sont créés par un administrateur.
+de 1 100 jours au plus par défaut (variable `STATS_MAX_PERIOD_DAYS`). Les textes (`objet`,
+`contenu`) sont ceux déjà masqués à l'import ; aucune réponse ne contient de haché, de
+pseudonyme ni de valeur chiffrée. L'identité d'un demandeur n'est lisible que par les rôles
+`responsable` et `administrateur`, et chaque lecture est journalisée. Aucune inscription
+publique : les comptes sont créés par un administrateur.
 """
 
 LOGGER = logging.getLogger("triage.api")

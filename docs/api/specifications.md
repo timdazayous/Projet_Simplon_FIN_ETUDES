@@ -39,7 +39,7 @@ Réponse d'une liste paginée :
 
 - Les valeurs de listes fixes sont vérifiées : statut, nature, catégorie, type, priorité et équipe (issues de `config/taxonomy.yaml`), regroupement des statistiques. Une valeur inconnue répond **422**.
 - Les dates doivent être valides ; `date_from` ne peut pas dépasser `date_to`.
-- **Période des statistiques bornée** : 1 100 jours au plus (environ trois ans, la profondeur de l'historique). Sans paramètres, la période est les 365 derniers jours.
+- **Période des statistiques bornée** : 1 100 jours au plus par défaut (environ trois ans, la profondeur de l'historique), réglable par la variable `STATS_MAX_PERIOD_DAYS` (entre 31 et 3 660 jours). Sans paramètres, la période est les 365 derniers jours. Cette borne protège la base (OWASP API4) : plus la période est longue, plus la requête lit de tickets. Elle est sans lien avec les durées de conservation du RGPD : la purge efface les identités et les textes originaux, jamais les tickets, donc les statistiques restent complètes. Elle sera relevée quand l'historique dépassera trois ans, après mesure (décision du développeur du 2 décembre 2026).
 - Les identifiants numériques sont des entiers positifs.
 - Une erreur `422` donne le champ et le motif, jamais la valeur reçue.
 

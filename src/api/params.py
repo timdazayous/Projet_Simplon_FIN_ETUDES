@@ -14,6 +14,7 @@ from fastapi import Depends, HTTPException, Query, Response
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
+from src.api.deps import SettingsDep
 from src.data.taxonomy import load_taxonomy
 
 MAX_PAGE_SIZE = 100
@@ -21,8 +22,6 @@ MAX_PAGE_SIZE = 100
 PAGE_SIZE_ADJUSTED_HEADER = "X-Page-Size-Adjusted"
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE = 10_000
-# Environ trois ans : la profondeur de l'historique (docs/donnees/bigdata.md)
-MAX_PERIOD_DAYS = 1100
 DEFAULT_PERIOD_DAYS = 365
 
 # Les listes fixes viennent de config/taxonomy.yaml, la référence unique (jamais recopiées ici).
@@ -117,6 +116,7 @@ def optional_period(
 
 
 def bounded_period(
+    settings: SettingsDep,
     date_from: Annotated[
         date | None, Query(description="Premier jour inclus. Défaut : 365 jours avant `date_to`.")
     ] = None,
@@ -124,15 +124,13 @@ def bounded_period(
         date | None, Query(description="Dernier jour inclus. Défaut : aujourd'hui (UTC).")
     ] = None,
 ) -> Period:
-    """Période d'une statistique : 1 100 jours au plus (OWASP API4)."""
+    """Période d'une statistique, bornée par ``STATS_MAX_PERIOD_DAYS`` (OWASP API4)."""
     date_to = date_to or datetime.now(UTC).date()
     date_from = date_from or date_to - timedelta(days=DEFAULT_PERIOD_DAYS)
     _check_order(date_from, date_to)
-    if (date_to - date_from).days > MAX_PERIOD_DAYS:
-        raise HTTPException(
-            422,
-            detail=f"période limitée à {MAX_PERIOD_DAYS} jours",
-        )
+    max_days = settings.stats_max_period_days
+    if (date_to - date_from).days > max_days:
+        raise HTTPException(422, detail=f"période limitée à {max_days} jours")
     return Period(date_from, date_to)
 
 

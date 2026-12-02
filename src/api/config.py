@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     api_login_rate_limit: str = "5/minute"
     # Mettre « false » en production pour ne pas publier /docs
     api_docs_enabled: bool = True
+    # Période maximale d'une statistique, en jours (OWASP API4). Environ 3 ans par défaut, la
+    # profondeur actuelle de l'historique ; à relever quand l'historique grandit, après mesure
+    # (docs/api/requetes.md). Bornée entre 1 mois et 10 ans.
+    stats_max_period_days: int = Field(default=1100, ge=31, le=3660)
 
     # Connexion à la base avec le rôle triage_app (mêmes variables que scripts/init_database.py)
     postgres_host: str = "127.0.0.1"

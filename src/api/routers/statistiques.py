@@ -55,8 +55,8 @@ def scoped(statement: Select, period: Period, scope: int | None, id_client: int 
     summary="Volumes de tickets",
     description=(
         "Nombre de tickets ouverts sur la période, par mois, catégorie, priorité ou client. "
-        "Période de 1 100 jours au plus (défaut : 365 derniers jours). **Rôles** : tous ; un "
-        "compte `client` ne compte que les tickets de son entreprise."
+        "Période bornée (1 100 jours, réglable ; défaut : 365 derniers jours). "
+        "**Rôles** : tous ; un compte `client` ne compte que les tickets de son entreprise."
     ),
     responses={**NOT_FOUND},
 )

@@ -853,6 +853,21 @@ def test_statistics_validate_period_and_grouping(client, headers, params):
     assert get(client, headers, "tech", "/statistiques/volumes", **params).status_code == 422
 
 
+def test_statistics_period_limit_comes_from_the_settings(api_settings, api_engine, data):
+    settings = api_settings.model_copy(update={"stats_max_period_days": 60})
+    with TestClient(create_app(settings, api_engine)) as limited:
+        token = limited.post(
+            f"{PREFIX}/auth/token", data={"username": "tech@demo.example", "password": PASSWORD}
+        ).json()["access_token"]
+        auth = {"Authorization": f"Bearer {token}"}
+        url = f"{PREFIX}/statistiques/volumes"
+        ok = {"group_by": "mois", "date_from": "2026-01-01", "date_to": "2026-02-28"}
+        too_long = {"group_by": "mois", "date_from": "2026-01-01", "date_to": "2026-06-30"}
+        assert limited.get(url, params=ok, headers=auth).status_code == 200
+        refused = limited.get(url, params=too_long, headers=auth)
+        assert refused.status_code == 422 and "60 jours" in refused.json()["detail"]
+
+
 def test_statistics_default_period_is_the_last_365_days(client, headers):
     body = get(client, headers, "tech", "/statistiques/sla").json()
     end = date.fromisoformat(body["date_to"])
