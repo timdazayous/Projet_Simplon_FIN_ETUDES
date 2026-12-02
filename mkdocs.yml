@@ -37,6 +37,8 @@ markdown_extensions:
 nav:
   - Accueil: index.md
   - Note de cadrage: cadrage.md
+  - Spécifications:
+      - User stories: specifications/user-stories.md
   - Pilotage:
       - Méthode agile: pilotage.md
       - Sprint 1: sprints/sprint-01.md

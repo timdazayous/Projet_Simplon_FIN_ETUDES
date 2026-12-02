@@ -381,3 +381,28 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 - **Demandeur sans ticket** : colonne `demandeur.date_creation` (migration 006, reprise = date du premier ticket, sinon date de la migration), identité supprimée 3 ans après.
 - **Hors base** (registre, section « Durées de conservation proposées à valider ») : texte masqué et pseudonyme 5 ans après la clôture, corpus et modèles 12 mois après l'archivage, extractions brutes 30 jours, sauvegardes 30 jours, journaux 90 jours (authentification 6 mois), métriques 30 jours.
 **Raison / Résolution** : chaque cas a une règle, une fréquence (mensuelle) et un outil ; la purge reste sans contenu dans son rapport (six compteurs). Restent à décider : valider les durées, ouvrir l'Issue de la purge du texte masqué.
+
+## 2026-12-02 — User stories, durées de conservation validées, templates des rapports
+**Type** : décision
+**Contexte** :
+- Le projet n'avait pas de user stories, alors que C14 les exige avec des critères d'accessibilité.
+- Les durées de conservation proposées par #80 restaient à valider.
+- Le formateur a fourni un template .docx par épreuve.
+**Choix / Cause** (décisions du développeur) :
+- **15 user stories** en 6 thèmes, écrites dans `docs/specifications/user-stories.md` :
+  - scénarios « Étant donné / Quand / Alors » ;
+  - priorité MoSCoW ;
+  - objectif d'accessibilité RGAA 4.1 niveau AA (WCAG 2.1 A et AA).
+- Une Issue `user-story` par story restant à faire (#91 à #101, #106), dans le backlog du Project, avec un champ MoSCoW.
+- **Pas d'écran client** (l'API seulement). **Un écran d'administration des comptes** (US-14, #106) : le développeur l'a préféré au script seul. Le script reste pour créer le premier administrateur.
+- **Taiga écarté** : il ferait double emploi avec le GitHub Project, qui relie une story à la PR qui la réalise.
+- **Durées de conservation validées** :
+  - ticket résolu lu comme clos à 30 jours ;
+  - texte masqué et pseudonyme à 5 ans (#103) ;
+  - journaux d'authentification à 6 mois ;
+  - journal des accès à 1 an ;
+  - etc.
+- **Templates des rapports** : le template E1 demande en plus de la grille la « conteneurisation et le monitoring de l'API » (#102 : image Docker et Uptime Kuma) et un tableau des droits par rôle.
+- Le rapport E1 est rédigé en Markdown, relu section par section, puis reporté dans le template .docx.
+**Raison / Résolution** :
+- Les stories relient le travail déjà fait (E1) aux phases 3 et 4. Le backlog du Project montre désormais un backlog produit, pas seulement des tâches techniques (C16).

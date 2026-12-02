@@ -888,7 +888,7 @@ acces_identite_supprimes : 0
 
 **Recommandation** : lire comme clos (retenu ici). Une clôture automatique reste une bonne pratique de service desk (GLPI la propose) mais c'est une décision métier du MSP, à prendre pour le confort des techniciens, pas pour la conformité. **N = 30 jours : proposition à valider.** Assez long pour qu'un client rouvre un ticket résolu, assez court pour ne pas retarder la purge de plus d'un mois sur une durée de 3 ans. Un ticket « résolu » sans date de résolution reste protégé : dans le doute, on ne purge pas.
 
-Les durées de conservation qui ne concernent pas la base (texte masqué, pseudonyme, corpus, modèles, Parquet, sauvegardes, journaux) sont proposées dans le [registre des traitements](../rgpd/registre-traitements.md#durees-de-conservation-proposees-a-valider).
+Les durées de conservation qui ne concernent pas la base (texte masqué, pseudonyme, corpus, modèles, Parquet, sauvegardes, journaux) sont fixées dans le [registre des traitements](../rgpd/registre-traitements.md#durees-de-conservation-validees) (validées le 2 décembre 2026).
 
 Pour l'automatiser sur le serveur de pré-production : une tâche planifiée mensuelle (cron ou planificateur du système) qui lance la commande sans `--dry-run` ; le choix de l'hébergeur reste ouvert.
 
