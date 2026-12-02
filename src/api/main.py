@@ -63,8 +63,8 @@ grande étant ramenée à 100 avec l'en-tête `X-Page-Size-Adjusted` ; réponse
 `{items, total, page, page_size, pages}`). Statistiques calculées par la base, sur une période
 de 1 100 jours au plus. Les textes (`objet`, `contenu`) sont ceux déjà masqués à l'import ;
 aucune réponse ne contient de haché, de pseudonyme ni de valeur chiffrée. L'identité d'un
-demandeur n'est lisible que par les rôles `responsable` et `administrateur`, et chaque lecture est journalisée.
-Aucune inscription publique : les comptes sont créés par un administrateur.
+demandeur n'est lisible que par les rôles `responsable` et `administrateur`, et chaque lecture
+est journalisée. Aucune inscription publique : les comptes sont créés par un administrateur.
 """
 
 LOGGER = logging.getLogger("triage.api")
