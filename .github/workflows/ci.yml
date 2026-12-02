@@ -116,8 +116,31 @@ jobs:
       POSTGRES_USER: factice-ci
       POSTGRES_PASSWORD: factice-ci
       POSTGRES_DB: factice-ci
+      # Variables exigées par le service api (Issue #102)
+      POSTGRES_APP_PASSWORD: factice-ci
+      API_SECRET_KEY: factice-ci
+      DB_ENCRYPTION_KEY: factice-ci
     steps:
       - uses: actions/checkout@v4
 
       - name: Valider infra/postgres/docker-compose.yml
         run: docker compose -f infra/postgres/docker-compose.yml config -q
+
+  build-api-image:
+    # Construit l'image de l'API sans la publier (Issue #102) : un Dockerfile cassé fait échouer la PR.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construire l'image de l'API
+        run: docker build -t triage-api:ci .
+
+      - name: Vérifier l'utilisateur non root
+        run: |
+          user_id=$(docker run --rm triage-api:ci id -u)
+          echo "uid du processus : $user_id"
+          test "$user_id" != "0"
+
+      - name: Vérifier l'absence de secrets et de données dans l'image
+        run: |
+          docker run --rm --entrypoint sh triage-api:ci -c '! test -e /app/.env && ! test -e /app/data'

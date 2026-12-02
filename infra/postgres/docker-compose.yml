@@ -39,5 +39,77 @@ services:
       options:
         max-size: "10m"
 
+  api:
+    # API de données (Issue #102). Image construite depuis le Dockerfile à la racine du dépôt.
+    # Lancement sans toucher à la base : docker compose --env-file .env -f infra/postgres/docker-compose.yml up -d --build api uptime-kuma
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: triage-api:local
+    container_name: triage-api
+    restart: unless-stopped
+    mem_limit: 384m
+    depends_on:
+      db:
+        condition: service_healthy
+    # Seules les variables dont l'API a besoin, lues dans le .env passé à --env-file (moindre
+    # privilège : ni le compte administrateur de la base ni les mots de passe des autres rôles
+    # n'entrent dans ce conteneur). Rien n'est écrit dans l'image.
+    environment:
+      TZ: Europe/Paris
+      # Dans le réseau Compose, la base se trouve par le nom du service et son port interne
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB manquant dans .env}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD manquant dans .env}
+      API_SECRET_KEY: ${API_SECRET_KEY:?API_SECRET_KEY manquant dans .env}
+      DB_ENCRYPTION_KEY: ${DB_ENCRYPTION_KEY:?DB_ENCRYPTION_KEY manquant dans .env}
+      API_CORS_ORIGIN: ${API_CORS_ORIGIN:-http://localhost:5173}
+      API_ACCESS_TOKEN_MINUTES: ${API_ACCESS_TOKEN_MINUTES:-15}
+      API_REFRESH_TOKEN_DAYS: ${API_REFRESH_TOKEN_DAYS:-7}
+      API_LOGIN_RATE_LIMIT: ${API_LOGIN_RATE_LIMIT:-5/minute}
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
+      STATS_MAX_PERIOD_DAYS: ${STATS_MAX_PERIOD_DAYS:-1100}
+    ports:
+      # Uniquement depuis cette machine
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    healthcheck:
+      # Même sonde que celle de l'image, redéclarée ici pour qu'elle soit lisible dans ce fichier
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      options:
+        max-size: "10m"
+
+  uptime-kuma:
+    # Supervision de l'API et de la base (Issue #102). Tag précis : 2.5.12 publiée le 2026-11-17
+    # sur Docker Hub (plus de deux semaines au 2026-12-02) ; variante « slim » (sans navigateur
+    # intégré, inutile pour des sondes HTTP et TCP). La 2.5.13 (2026-12-01) est trop récente.
+    image: louislam/uptime-kuma:2.5.12-slim
+    container_name: triage-uptime-kuma
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      TZ: Europe/Paris
+      # Base interne SQLite : pas d'assistant de choix de base au premier démarrage
+      UPTIME_KUMA_DB_TYPE: sqlite
+    volumes:
+      - uptime_kuma_data:/app/data
+    ports:
+      # Interface d'administration : jamais exposée hors de cette machine
+      - "127.0.0.1:${UPTIME_KUMA_PORT:-3001}:3001"
+    # Le healthcheck est défini dans l'image de Uptime Kuma (visible avec « docker compose ps »)
+    logging:
+      options:
+        max-size: "10m"
+
 volumes:
   pg_data:
+  uptime_kuma_data:

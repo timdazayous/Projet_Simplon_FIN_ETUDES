@@ -78,6 +78,7 @@ nav:
       - Spécifications des endpoints: api/specifications.md
       - Requêtes SQL et performances: api/requetes.md
       - Accès direct à la base: api/acces-base.md
+      - Conteneur et supervision (Uptime Kuma): api/conteneur-monitoring.md
   - Documentation: documentation.md
   - Intégration continue: ci.md
   - Décisions:
