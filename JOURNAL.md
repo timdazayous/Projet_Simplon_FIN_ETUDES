@@ -357,3 +357,18 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 - **Correction d'Opus** : FastAPI 0.165 et Uvicorn 0.55 publiées depuis moins de deux semaines, bornées à 0.163 et 0.54.
 - **Sur la base du poste** (lancé par le développeur) : contrôle des doublons à 0, migrations 003 et 004 jouées en 3,4 s sans toucher aux données, 34 tables, 5 comptes de démonstration (mots de passe dans son gestionnaire).
 - **Défaut mineur relevé** : `init_database.py` journalise « 001 jouée » juste après « 001 inscrite sans être rejouée ». Corrigé dans #87.
+
+## 2026-12-02 — API de données : endpoints, statistiques et accès direct
+**Type** : décision
+**Contexte** : seconde moitié de C5 (#87) : exposer toutes les données prévues, démontrer l'autorisation au niveau objet, documenter l'accès direct à la base.
+**Choix / Cause** (PR #89, codée par un agent, relue et complétée par Opus, décisions du développeur) :
+- **Spécification écrite avant le code** (`docs/api/specifications.md`), puis 20 endpoints en lecture seule : tickets, clients, référentiels, statistiques, identité d'un demandeur.
+- **Autorisation au niveau objet** : un compte client reçoit 404 pour tout objet d'une autre entreprise, comme pour un objet absent ; il ne voit ni les notes internes ni l'identifiant du demandeur (validé par le développeur).
+- **Identité** : responsable et administrateur seulement ; la lecture est inscrite au journal avant la réponse.
+- **Pagination** : l'agent refusait (422) une page de plus de 100 éléments. **Le développeur a refusé ce choix** : la taille est désormais ramenée à 100, signalée par l'en-tête `X-Page-Size-Adjusted` et la taille appliquée, avec le nombre total de pages (`pages`). Alternative écartée : ramener à 100 sans le dire.
+- **Période des statistiques** : 1 100 jours par défaut, réglable par `STATS_MAX_PERIOD_DAYS` (décision du développeur). La borne protège la base (OWASP API4) ; elle est indépendante des durées de conservation, car la purge n'efface jamais les tickets.
+- **Migration 005** : index de tri sur `ticket`, suppression de l'index redondant sur `id_client` (couvert par le début de l'index composite).
+**Raison / Résolution** :
+- **Mesures sur 500 000 tickets fictifs** (conteneur jetable) : première page de la liste de 136 ms à 0,02 ms, volumes sur 3 ans de 1,1 s à 82 ms, respect des SLA sur un an de 320 à 48 ms ; insertions environ 8 % plus lentes. Plans d'exécution dans `docs/api/requetes.md`.
+- **Piste d'évolution** : pagination par curseur pour les pages profondes (le décalage relit les lignes sautées).
+- Tests de l'API : 161 verts sur conteneur jetable, rejoués par Opus ; `openapi.json` publié avec un test de fraîcheur.
