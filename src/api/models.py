@@ -231,6 +231,9 @@ class Demandeur(Base):
     pseudonyme: Mapped[str] = mapped_column(Text, unique=True)
     actif: Mapped[bool] = mapped_column(Boolean, server_default="true")
     id_client: Mapped[int] = mapped_column(ForeignKey("client.id_client"))
+    date_creation: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class IdentiteDemandeur(Base):

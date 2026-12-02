@@ -7,7 +7,9 @@ Usage :
 À lancer UNE FOIS PAR MOIS (procédure : docs/donnees/modele-donnees.md). Règles :
 identité d'un demandeur supprimée 3 ans après son dernier ticket ; contenu original des messages
 supprimé 3 ans après la clôture du ticket ; compte utilisateur désactivé depuis plus d'un an
-anonymisé. Se connecte avec le rôle triage_app (variables POSTGRES_* du fichier .env).
+anonymisé. Un ticket résolu mais jamais clos est lu comme clos après 30 jours ; un demandeur sans
+ticket est purgé 3 ans après sa création. Se connecte avec le rôle triage_app (variables
+POSTGRES_* du fichier .env).
 Le rapport ne contient que des compteurs, jamais de contenu ni d'identité.
 Codes de sortie : 0 OK, 2 configuration invalide, 3 base injoignable, 4 erreur SQL.
 """

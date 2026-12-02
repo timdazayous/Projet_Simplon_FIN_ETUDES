@@ -35,7 +35,7 @@ flowchart LR
     CLIENT["<b>CLIENT</b><br/><u>id_client</u><br/>raison_sociale<br/>secteur<br/>date_souscription<br/>actif"]
     CONTRAT["<b>NIVEAU DE CONTRAT</b><br/><u>code</u><br/>libelle<br/>plage_couverture"]
     PRIORITE["<b>PRIORITÉ</b><br/>(voir schéma 3)"]
-    DEMANDEUR["<b>DEMANDEUR</b><br/><u>id_demandeur</u><br/>pseudonyme [pseudo]<br/>actif"]
+    DEMANDEUR["<b>DEMANDEUR</b><br/><u>id_demandeur</u><br/>pseudonyme [pseudo]<br/>actif<br/>date_creation"]
     IDENTITE["<b>IDENTITÉ</b><br/><u>id_demandeur</u> (identifiant relatif)<br/>nom [chiffré]<br/>prenom [chiffré]<br/>courriel [chiffré]<br/>telephone [chiffré]"]
     EQUIPEMENT["<b>ÉQUIPEMENT</b><br/><u>id_equipement</u><br/>nom_hote [pseudo]<br/>type<br/>criticite<br/>gere_par_msp<br/>date_mise_en_service"]
     TICKET["<b>TICKET</b><br/><u>id_ticket</u><br/>reference_origine<br/>nature<br/>canal<br/>objet [masqué]<br/>statut<br/>date_ouverture<br/>date_resolution<br/>date_cloture<br/>echeance"]
@@ -68,7 +68,7 @@ flowchart LR
 
 **Description du schéma 1.**
 
-- Un **client** possède des équipements, souscrit un seul niveau de contrat et emploie des demandeurs. Chaque demandeur appartient à un seul client.
+- Un **client** possède des équipements, souscrit un seul niveau de contrat et emploie des demandeurs. Chaque demandeur appartient à un seul client et porte sa **date de création** : c'est la date de référence de la purge d'un demandeur qui n'a jamais eu de ticket.
 - Un **demandeur** est identifié par une **identité** (nom, prénom, courriel, téléphone, tous chiffrés). L'identité est une **entité faible** : elle reprend l'identifiant du demandeur et n'existe pas sans lui. La cardinalité `(1,1)` entre parenthèses note cette identification relative.
 - Un **ticket** concerne un seul client. Il est ouvert par un demandeur, sauf une alerte de supervision, qui n'a pas de demandeur. Il contient au moins un **événement** : le premier message, puis les messages suivants, les notes et les alertes répétées.
 - Un événement peut être émis par un demandeur et peut signaler un équipement. Un ticket porte au plus sur un équipement : l'équipement **en cause**. Les autres équipements touchés passent par les événements.
@@ -310,6 +310,8 @@ Ces règles ne se lisent pas toutes sur les schémas. Elles seront appliquées p
 | Une décision porte sur une prédiction **ou** sur une proposition, exactement une des deux (partition XT) | Contrainte `CHECK` en SQL |
 | Une alerte qui revient avec la même clé de corrélation, sur un ticket encore ouvert, ajoute un événement au lieu de créer un ticket | Traitement d'import |
 | L'identité d'un demandeur est supprimée **3 ans après son dernier ticket**. Le demandeur, son pseudonyme et ses tickets restent | Script de purge mensuel |
+| L'identité d'un demandeur qui n'a **aucun ticket** est supprimée **3 ans après la création du demandeur** (`demandeur.date_creation`) | Script de purge mensuel (Issue #80, migration 006) |
+| Un ticket **résolu mais jamais clos** est considéré comme clos pour la purge **30 jours après sa résolution** : les 3 ans courent alors à partir de ce jour-là. Le ticket n'est pas modifié (valeur proposée, à valider) | Script de purge mensuel (Issue #80) |
 | Le contenu original chiffré d'un message est supprimé **3 ans après la clôture de son ticket** | Script de purge mensuel |
 | Le compte d'un utilisateur qui part est **désactivé** le jour du départ, puis **anonymisé un an après** (« Utilisateur supprimé n° X »), d'après sa `date_desactivation`. Ses décisions restent rattachées au compte anonyme | Procédure de départ et script de purge |
 | Les secrets collés dans un ticket ne sont **jamais stockés**, même chiffrés | Masquage à l'import |
@@ -340,6 +342,8 @@ Ces règles ne se lisent pas toutes sur les schémas. Elles seront appliquées p
 | Seule l'empreinte SHA-256 du jeton est stockée | Une fuite de la base ne donne aucun jeton utilisable | Jeton en clair : toute lecture de la table permettrait de se connecter |
 | Journal des accès aux identités dans une table à part | Distinct des journaux techniques, lisible et purgeable sans toucher au reste | Journal de fichiers : difficile à interroger et à purger |
 | Compte désactivé puis anonymisé | Garde l'auteur de chaque décision | Suppression du compte : casse la traçabilité |
+| `demandeur.date_creation` ajoutée (migration 006) | Un demandeur sans ticket n'a pas de « dernier ticket » : il faut une date pour compter les 3 ans | Utiliser la date du premier événement ou de l'import : absente quand le demandeur n'a rien fait, et propre à l'outil d'import |
+| Ticket « résolu » jamais clos : lu comme clos par la purge après 30 jours | Les techniciens oublient de clore ; le ticket resterait protégé pour toujours. Aucune donnée métier modifiée | Clôture automatique des tickets résolus : plus proche du terrain, mais modifie l'historique, les statistiques de délai et les dates de clôture, et demande une décision métier |
 | Version de produit en entité | Croiser les équipements avec les dates de fin de support | Version en texte libre : comparaison fragile |
 | Règles de routage en base, chargées depuis le YAML | Réaliste (GLPI les range dans `glpi_rules`, `glpi_rulecriterias`, `glpi_ruleactions`) sans deux sources de vérité | YAML seul : moins réaliste ; base seule : il faudrait un écran d'administration |
 | Entité CVE | Première forme normale : une valeur par attribut ; retrouver l'avis à partir d'un CVE cité | Liste de CVE dans un attribut : non normalisé |
@@ -401,6 +405,7 @@ erDiagram
         TEXT pseudonyme UK "HMAC du courriel"
         BOOLEAN actif
         BIGINT id_client FK
+        TIMESTAMPTZ date_creation "défaut now()"
     }
     identite_demandeur {
         BIGINT id_demandeur PK, FK
@@ -791,8 +796,11 @@ Une **migration** est un fichier SQL numéroté de `sql/schema/` qui fait évolu
 | `003_unique_reference_origine.sql` | Contrainte `UNIQUE (reference_origine)` sur `ticket` (Issue #84) |
 | `004_comptes_et_sessions.sql` | Rôle `client`, colonne `utilisateur.id_client`, tables `jeton_rafraichissement` et `journal_acces_identite` (Issue #86) |
 | `005_index_liste_tickets.sql` | Index `ticket (date_ouverture DESC, id_ticket DESC)` et `ticket (id_client, date_ouverture DESC, id_ticket DESC)` ; l'ancien index sur `id_client` seul disparaît (Issue #87, mesures dans [Requêtes et performances de l'API](../api/requetes.md)) |
+| `006_date_creation_demandeur.sql` | Colonne `demandeur.date_creation` (obligatoire, défaut `now()`), pour la purge des demandeurs sans ticket (Issue #80) |
 
-**Base existante (celle du poste, déjà remplie).** Elle a été créée avant le suivi des migrations : `migration_jouee` n'existe pas. `init_database.py` la crée, constate que la table `ticket` est déjà là, **inscrit `001_init.sql` comme jouée sans l'exécuter**, puis joue 003, 004 et 005. Le journal l'écrit explicitement : « 001_init.sql inscrite sans être rejouée », puis « jouée » pour les seules migrations réellement exécutées (défaut corrigé dans l'Issue #87). Aucune donnée n'est touchée. Un test rejoue exactement ce scénario (base créée avec 001 et 002, tickets importés, puis migrations).
+**Base existante (celle du poste, déjà remplie).** Elle a été créée avant le suivi des migrations : `migration_jouee` n'existe pas. `init_database.py` la crée, constate que la table `ticket` est déjà là, **inscrit `001_init.sql` comme jouée sans l'exécuter**, puis joue 003, 004, 005 et 006. Le journal l'écrit explicitement : « 001_init.sql inscrite sans être rejouée », puis « jouée » pour les seules migrations réellement exécutées (défaut corrigé dans l'Issue #87). Aucune donnée n'est touchée. Un test rejoue exactement ce scénario (base créée avec 001 et 002, tickets importés, puis migrations).
+
+**Migration 006 sur une base remplie.** La colonne est ajoutée vide, remplie, puis déclarée obligatoire, dans une seule transaction. **Valeur de reprise** : pour un demandeur qui a des tickets, la date d'ouverture de son plus ancien ticket (il existait au moins depuis ce jour) ; pour un demandeur sans ticket, la **date de la migration** (on ignore depuis quand il existe : on repart de zéro plutôt que de risquer une suppression trop précoce). Alternative écartée : une date fixe très ancienne pour tous, qui ferait supprimer d'un coup l'identité de tous les demandeurs sans ticket au premier passage de la purge. Pour les nouveaux demandeurs, la base pose la date d'insertion (`DEFAULT now()`) : l'import n'a pas besoin de la fournir. Aucune identité ne peut donc être supprimée à ce titre avant 3 ans après la migration.
 
 **Avant la migration 003 : contrôle des doublons.** La migration refuse de s'appliquer si un doublon existe (message : le nombre de doublons, jamais une référence). Pour les voir avant, lancer à la main :
 
@@ -849,22 +857,38 @@ Le MLD note qu'une colonne est une liste fixe sans toujours donner ses valeurs. 
 
 | Règle | Effet |
 |---|---|
-| Identité d'un demandeur : tous ses tickets sont clos et le plus récent date de plus de 3 ans (dernière date parmi ouverture, résolution et clôture) | `identite_demandeur` supprimée ; le demandeur, son pseudonyme et ses tickets restent. Un demandeur sans ticket n'est pas purgé |
-| Contenu original d'un message : ticket clos depuis plus de 3 ans | `evenement_original` supprimé ; le contenu masqué reste |
+| Identité d'un demandeur : tous ses tickets sont finis et le plus récent date de plus de 3 ans (dernière date parmi ouverture, résolution et clôture ; pour un ticket résolu non clos, la résolution + 30 jours) | `identite_demandeur` supprimée ; le demandeur, son pseudonyme et ses tickets restent (`identites_supprimees`) |
+| Identité d'un demandeur **sans aucun ticket**, créé il y a plus de 3 ans (`date_creation`) | Même effet (`identites_sans_ticket_supprimees`) |
+| Contenu original d'un message : ticket clos depuis plus de 3 ans, ou résolu depuis plus de 3 ans et 30 jours | `evenement_original` supprimé ; le contenu masqué reste |
 | Compte utilisateur désactivé depuis plus d'un an (`date_desactivation`) | Nom et courriel remplacés par « Utilisateur supprimé n° X », mot de passe vidé ; les décisions restent rattachées |
 | Jeton de rafraîchissement expiré depuis plus de 30 jours | Ligne supprimée (`jetons_supprimes`) |
 | Ligne du journal des accès aux identités de plus d'un an | Ligne supprimée (`acces_identite_supprimes`) |
 
-Le rapport ne contient que cinq compteurs (`identites_supprimees`, `contenus_originaux_supprimes`, `comptes_anonymises`, `jetons_supprimes`, `acces_identite_supprimes`), jamais de contenu ni d'identité. Exemple de rapport en simulation :
+Le rapport ne contient que six compteurs (`identites_supprimees`, `identites_sans_ticket_supprimees`, `contenus_originaux_supprimes`, `comptes_anonymises`, `jetons_supprimes`, `acces_identite_supprimes`), jamais de contenu ni d'identité. Exemple de rapport en simulation :
 
 ```text
 Mode : simulation (--dry-run), rien n'est modifié
 identites_supprimees : 0
+identites_sans_ticket_supprimees : 0
 contenus_originaux_supprimes : 0
 comptes_anonymises : 0
 jetons_supprimes : 0
 acces_identite_supprimes : 0
 ```
+
+**Ticket résolu jamais clos : lu comme clos, ou clôture automatique ?** Sur le terrain, les tickets passent à « résolu » et y restent. Deux solutions ont été comparées :
+
+| | Lu comme clos par la purge (retenu) | Clôture automatique |
+|---|---|---|
+| Données métier | Aucune modifiée | `statut` et `date_cloture` écrits par un script |
+| Statistiques (délais, volumes par statut) | Inchangées | Changent : une clôture automatique n'est pas une clôture décidée |
+| Effet sur la purge | Les 3 ans courent dès la résolution + 30 jours | Les 3 ans courent dès la clôture automatique |
+| Complexité | Une expression SQL, testée | Un second script, ses droits, ses tests, un journal |
+| Réversibilité | Changer la valeur et relancer la purge | Un statut modifié ne se retrouve pas sans historique |
+
+**Recommandation** : lire comme clos (retenu ici). Une clôture automatique reste une bonne pratique de service desk (GLPI la propose) mais c'est une décision métier du MSP, à prendre pour le confort des techniciens, pas pour la conformité. **N = 30 jours : proposition à valider.** Assez long pour qu'un client rouvre un ticket résolu, assez court pour ne pas retarder la purge de plus d'un mois sur une durée de 3 ans. Un ticket « résolu » sans date de résolution reste protégé : dans le doute, on ne purge pas.
+
+Les durées de conservation qui ne concernent pas la base (texte masqué, pseudonyme, corpus, modèles, Parquet, sauvegardes, journaux) sont proposées dans le [registre des traitements](../rgpd/registre-traitements.md#durees-de-conservation-proposees-a-valider).
 
 Pour l'automatiser sur le serveur de pré-production : une tâche planifiée mensuelle (cron ou planificateur du système) qui lance la commande sans `--dry-run` ; le choix de l'hébergeur reste ouvert.
 
@@ -880,4 +904,4 @@ docker stop triage-pg-test
 
 Le mot de passe `test` n'est pas un secret : le conteneur n'écoute que sur la machine locale et disparaît à l'arrêt (`--rm`). Sous PowerShell, définir les variables avec `$env:TEST_POSTGRES_PORT = "5544"` (une par ligne) avant `uv run pytest`.
 
-Ils vérifient les 34 tables, un index sur chaque clé étrangère, la partition XT de `decision`, l'unicité de `proposition_priorite`, `NULLS NOT DISTINCT` de `ticket_produit`, `RESTRICT` à la suppression d'un client, `CASCADE` de l'identité et du contenu original, le refus de `triage_readonly` sur les deux tables personnelles, l'idempotence du chargement et la purge (lignes touchées, `--dry-run`, rapport sans donnée). En CI, le job `postgres-tests` utilise un conteneur de service `postgres:18.6`, le même tag que le Compose.
+Ils vérifient les 34 tables, un index sur chaque clé étrangère, la partition XT de `decision`, l'unicité de `proposition_priorite`, `NULLS NOT DISTINCT` de `ticket_produit`, `RESTRICT` à la suppression d'un client, `CASCADE` de l'identité et du contenu original, le refus de `triage_readonly` sur les deux tables personnelles, l'idempotence du chargement et la purge (lignes touchées, tickets résolus jamais clos, demandeurs sans ticket, `--dry-run`, rapport sans donnée). `tests/test_migrations.py` vérifie aussi la reprise de `date_creation` sur une base remplie. En CI, le job `postgres-tests` utilise un conteneur de service `postgres:18.6`, le même tag que le Compose.

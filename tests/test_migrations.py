@@ -12,6 +12,7 @@ from src.db.connection import connect
 from src.db.schema import EXPECTED_TABLES, count_tables, initialize, migration_files
 
 BEFORE_003 = "003_unique_reference_origine.sql"
+BEFORE_006 = "006_date_creation_demandeur.sql"
 
 
 def _admin(db):
@@ -196,5 +197,48 @@ def test_log_does_not_claim_a_skipped_migration_was_played(scratch_database, cap
         assert any("001_init.sql inscrite sans être rejouée" in m for m in messages)
         assert not any("001_init.sql jouée" in m for m in messages)
         assert any("003_unique_reference_origine.sql jouée" in m for m in messages)
+    finally:
+        conn.close()
+
+
+def test_migration_006_backfills_requester_creation_date(scratch_database):
+    """Base remplie : date du premier ticket du demandeur, sinon date de la migration."""
+    conn = _admin(scratch_database)
+    try:
+        initialize(conn, scratch_database["passwords"], stop_before=BEFORE_006)
+        with conn.cursor() as cursor:
+            client_id = _new_company(cursor)
+            ids = {}
+            for tag in ("avec_tickets", "sans_ticket"):
+                cursor.execute(
+                    "INSERT INTO demandeur (pseudonyme, id_client) VALUES (%s, %s) "
+                    "RETURNING id_demandeur",
+                    (f"pseudo-{tag}", client_id),
+                )
+                ids[tag] = cursor.fetchone()[0]
+            for opened in ("2023-05-01", "2021-02-03"):
+                cursor.execute(
+                    "INSERT INTO ticket (nature, objet, date_ouverture, id_client, id_demandeur) "
+                    "VALUES ('ticket', 'objet', %s, %s, %s)",
+                    (opened, client_id, ids["avec_tickets"]),
+                )
+        conn.commit()
+        report = initialize(conn, scratch_database["passwords"])
+        assert report.migrations_applied == [BEFORE_006]
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT id_demandeur, date_creation, date_creation > now() - interval '1 hour' "
+                "FROM demandeur"
+            )
+            rows = {row[0]: row[1:] for row in cursor.fetchall()}
+            assert rows[ids["avec_tickets"]][0].date().isoformat() == "2021-02-03"
+            assert rows[ids["sans_ticket"]][1]  # repris à la date de la migration
+            cursor.execute(
+                "SELECT is_nullable, column_default FROM information_schema.columns "
+                "WHERE table_name = 'demandeur' AND column_name = 'date_creation'"
+            )
+            nullable, default = cursor.fetchone()
+            assert nullable == "NO"
+            assert "now()" in default
     finally:
         conn.close()

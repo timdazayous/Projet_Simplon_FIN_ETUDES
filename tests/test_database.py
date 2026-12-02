@@ -655,7 +655,7 @@ def test_purge_script_report_contains_only_counters(app, cur, monkeypatch, capsy
     output = capsys.readouterr().out
     assert "simulation" in output
     lines = [line for line in output.splitlines() if " : " in line and not line.startswith("Mode")]
-    assert len(lines) == 5
+    assert len(lines) == 6
     for line in lines:
         name, value = line.split(" : ")
         assert name.isidentifier()
@@ -663,6 +663,81 @@ def test_purge_script_report_contains_only_counters(app, cur, monkeypatch, capsy
     # Aucun contenu ni identité (jeu d'essai : « Nom parti », « Client a », « pseudo-... »...)
     for forbidden in ("Nom ", "Client ", "pseudo-", "msp.example", "chiffre", "Objet"):
         assert forbidden not in output
+
+
+def _resolve(cursor, ticket_id, resolved):
+    cursor.execute(
+        "UPDATE ticket SET date_resolution = %s WHERE id_ticket = %s", (resolved, ticket_id)
+    )
+
+
+def _seed_resolved_never_closed(cursor):
+    """Quatre demandeurs dont le seul ticket est « résolu » sans jamais être passé à « clos »."""
+    client = make_client(cursor, "resolu")
+    cases = {
+        "forgotten": _years_ago(4),  # résolu depuis plus de 3 ans et 30 jours : purgé
+        "in_grace": _years_ago(3),  # 3 ans et 5 jours : le délai de grâce de 30 jours court encore
+        "recent": PURGE_NOW - timedelta(days=10),
+        "no_date": None,  # « résolu » sans date de résolution : dans le doute, protégé
+    }
+    ids = {}
+    for tag, resolved in cases.items():
+        requester = make_requester(cursor, client, tag)
+        ticket = make_ticket(cursor, client, requester, "resolu", opened=_years_ago(5))
+        if resolved:
+            _resolve(cursor, ticket, resolved)
+        ids[tag] = requester
+        ids[f"{tag}_event"] = make_event(cursor, ticket)
+    return ids
+
+
+def test_purge_treats_old_resolved_tickets_as_closed(app, cur):
+    ids = _seed_resolved_never_closed(cur)
+    counts = purge(app, now=PURGE_NOW)
+    assert counts["identites_supprimees"] == 1
+    assert counts["contenus_originaux_supprimes"] == 1
+    assert ids["forgotten"] not in _identity_owners(cur)
+    assert {ids["in_grace"], ids["recent"], ids["no_date"]} <= _identity_owners(cur)
+    cur.execute("SELECT id_evenement FROM evenement_original")
+    assert ids["forgotten_event"] not in {row[0] for row in cur.fetchall()}
+    # Le ticket lui-même n'est pas modifié : toujours « résolu »
+    cur.execute("SELECT count(*) FROM ticket WHERE statut = 'resolu'")
+    assert cur.fetchone()[0] == 4
+
+
+def test_purge_removes_identity_of_requesters_without_any_ticket(app, cur):
+    client = make_client(cur, "sans-ticket")
+    old = make_requester(cur, client, "vieux")
+    recent = make_requester(cur, client, "recent")
+    with_ticket = make_requester(cur, client, "avec-ticket")
+    make_ticket(cur, client, with_ticket, "en_cours", opened=_years_ago(1))
+    for requester, created in (
+        (old, _years_ago(4)),
+        (recent, _years_ago(1)),
+        (with_ticket, _years_ago(4)),
+    ):
+        cur.execute(
+            "UPDATE demandeur SET date_creation = %s WHERE id_demandeur = %s", (created, requester)
+        )
+    counts = purge(app, now=PURGE_NOW, dry_run=True)
+    assert counts["identites_sans_ticket_supprimees"] == 1
+    assert {old, recent, with_ticket} <= _identity_owners(cur)  # --dry-run : rien n'est modifié
+    counts = purge(app, now=PURGE_NOW)
+    assert counts["identites_sans_ticket_supprimees"] == 1
+    assert counts["identites_supprimees"] == 0
+    remaining = _identity_owners(cur)
+    assert old not in remaining
+    assert {recent, with_ticket} <= remaining
+    # Le demandeur et son pseudonyme restent
+    cur.execute("SELECT count(*) FROM demandeur WHERE id_demandeur = %s", (old,))
+    assert cur.fetchone()[0] == 1
+
+
+def test_new_requester_gets_a_creation_date(cur):
+    requester = make_requester(cur, make_client(cur, "date"), "date")
+    cur.execute("SELECT date_creation FROM demandeur WHERE id_demandeur = %s", (requester,))
+    created = cur.fetchone()[0]
+    assert abs((datetime.now(UTC) - created).total_seconds()) < 60
 
 
 def test_purge_removes_old_refresh_tokens_and_access_log(app, cur):
