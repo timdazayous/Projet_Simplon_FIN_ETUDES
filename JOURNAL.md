@@ -406,3 +406,16 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 - Le rapport E1 est rédigé en Markdown, relu section par section, puis reporté dans le template .docx.
 **Raison / Résolution** :
 - Les stories relient le travail déjà fait (E1) aux phases 3 et 4. Le backlog du Project montre désormais un backlog produit, pas seulement des tâches techniques (C16).
+
+## 2026-12-02 — API conteneurisée et supervisée : test de panne réussi
+**Type** : décision
+**Contexte** : le template E1 du formateur demande, pour C5, la conteneurisation et le monitoring de l'API (#102, PR #105, codée par un agent, relue par Opus).
+**Choix / Cause** :
+- Image Docker en deux étapes, utilisateur non root, sans secret ni donnée (vérifié par la CI).
+- Le conteneur ne reçoit que les variables utiles, pas le `.env` entier : ni compte administrateur de la base ni mots de passe des autres rôles (moindre privilège, écart à l'Issue accepté).
+- Uptime Kuma 2.5 avec deux sondes : HTTP sur `/api/v1/health` et TCP sur la base, toutes les 60 s, 2 tentatives.
+- Alertes par notification reportées à l'E5 (décision du développeur).
+**Raison / Résolution** :
+- Lancement par le développeur sans recréer `triage-postgres`.
+- Première sonde TCP configurée sur le port 5429 au lieu de 5432 (faute de frappe) : « En attente » au lieu de « En ligne ». Corrigé, avec un rappel ajouté à la doc : dans le réseau Docker, la base écoute sur 5432 ; le 5433 n'existe que sur le poste.
+- Test de panne : `docker stop triage-api` donne deux vérifications en attente puis « Hors ligne » au 3e échec (15 h 39), et `docker start` le retour « En ligne » à la vérification suivante (15 h 40). Captures `c5-06` à `c5-08` dans `media/captures/c5-api/`.

@@ -116,7 +116,7 @@ Docker interroge `/api/v1/health` toutes les 30 secondes, depuis l'intérieur du
     | Type de sonde | TCP Port |
     | Nom | `PostgreSQL : port ouvert` |
     | Nom d'hôte (*Hostname*) | `db` |
-    | Port | 5432 |
+    | Port | 5432 (port interne de la base, pas 5433) |
     | Intervalle | 60 (secondes) |
     | Tentatives | 2 |
 
@@ -124,7 +124,7 @@ Docker interroge `/api/v1/health` toutes les 30 secondes, depuis l'intérieur du
 
 5. Les deux sondes affichent **En service** (*Up*) en vert après la première vérification.
 
-**Seuils.** Les vérifications ont lieu toutes les 60 secondes. Avec 2 tentatives, la première et la deuxième défaillance consécutives mettent la sonde en attente (*Pending*), la troisième la passe en panne (*Down*) : l'alerte est déclenchée **après 3 échecs de suite**, soit environ 2 à 3 minutes après la panne. Un échec isolé (redémarrage rapide, pic de charge) ne déclenche donc rien. Un seuil plus court donnerait des fausses alertes, un seuil plus long retarderait la détection d'une vraie panne.
+**Seuils.** Les vérifications ont lieu toutes les 60 secondes. Avec 2 tentatives, la première et la deuxième défaillance consécutives mettent la sonde en attente (*Pending*), la troisième la passe en panne (*Down*) : l'alerte est déclenchée **après 3 échecs de suite**, soit environ 2 à 3 minutes après la panne. Un échec isolé (redémarrage rapide, pic de charge) ne déclenche donc rien. **Vérifié le 2 décembre 2026** par un test de panne sur le poste (`docker stop triage-api`) : deux vérifications en attente (orange), puis « Hors ligne » au troisième échec (message `connect EHOSTUNREACH`), et retour « En ligne » (200 OK) à la première vérification après `docker start triage-api`. Un seuil plus court donnerait des fausses alertes, un seuil plus long retarderait la détection d'une vraie panne.
 
 **Notifications.** Pour être prévenu hors de l'interface, ajouter un canal dans **Paramètres, Notifications** (courriel, Discord, etc.) et l'associer aux deux sondes. Le projet n'en configure pas à ce stade : le canal d'alerte réel sera choisi avec le monitoring de production (E5).
 
