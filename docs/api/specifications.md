@@ -25,15 +25,15 @@ Toute liste dont la taille n'est pas bornée par construction est paginée.
 | Paramètre | Règle | Défaut |
 |---|---|---|
 | `page` | Entier de 1 à 10 000 | 1 |
-| `page_size` | Entier de 1 à **100** | 20 |
+| `page_size` | Entier dès 1 ; **ramené à 100** au-delà | 20 |
 
 Réponse d'une liste paginée :
 
 ```json
-{"items": [], "total": 0, "page": 1, "page_size": 20}
+{"items": [], "total": 0, "page": 1, "page_size": 20, "pages": 0}
 ```
 
-`total` est le nombre d'éléments après filtres. Un `page_size` supérieur à 100 est refusé (**422**), pas rabattu en silence : l'appelant sait qu'il n'a pas ce qu'il croit avoir. Les listes de référentiels fixes (catégories, types, priorités, équipes, niveaux de contrat) ont au plus 12 éléments par construction : elles ne sont pas paginées.
+`total` est le nombre d'éléments après filtres, `pages` le nombre de pages. Un `page_size` supérieur à 100 est **ramené à 100, et signalé** : la réponse donne la taille appliquée (`page_size`) et porte l'en-tête `X-Page-Size-Adjusted: 100`. L'appelant reçoit des données et sait combien de pages demander ensuite. *Alternative écartée* : refuser la demande (`422`), plus strict mais sans donnée pour l'appelant ; ramener à 100 en silence, qui lui ferait croire qu'il a tout (décision du développeur du 2 décembre 2026). Les listes de référentiels fixes (catégories, types, priorités, équipes, niveaux de contrat) ont au plus 12 éléments par construction : elles ne sont pas paginées.
 
 ### Validation des paramètres
 

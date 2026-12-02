@@ -10,13 +10,15 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import Depends, HTTPException, Query
+from fastapi import Depends, HTTPException, Query, Response
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from src.data.taxonomy import load_taxonomy
 
 MAX_PAGE_SIZE = 100
+# En-tête ajouté quand la taille demandée dépasse MAX_PAGE_SIZE et a été ramenée à 100
+PAGE_SIZE_ADJUSTED_HEADER = "X-Page-Size-Adjusted"
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE = 10_000
 # Environ trois ans : la profondeur de l'historique (docs/donnees/bigdata.md)
@@ -46,11 +48,25 @@ class PageParams:
 
 
 def page_params(
+    response: Response,
     page: Annotated[int, Query(ge=1, le=MAX_PAGE, description="Numéro de page, dès 1.")] = 1,
     page_size: Annotated[
-        int, Query(ge=1, le=MAX_PAGE_SIZE, description="Éléments par page (100 au plus).")
+        int,
+        Query(
+            ge=1,
+            description=(
+                "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse "
+                "l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
+            ),
+        ),
     ] = DEFAULT_PAGE_SIZE,
 ) -> PageParams:
+    # OWASP API4 : on ne renvoie jamais plus de 100 éléments. Plutôt que de refuser (422), on
+    # ramène la taille à 100 et on le signale : l'appelant reçoit des données et sait, par
+    # `pages`, combien de pages demander ensuite. Décision du développeur du 2026-12-02.
+    if page_size > MAX_PAGE_SIZE:
+        response.headers[PAGE_SIZE_ADJUSTED_HEADER] = str(MAX_PAGE_SIZE)
+        page_size = MAX_PAGE_SIZE
     return PageParams(page=page, page_size=page_size)
 
 

@@ -449,9 +449,20 @@ def test_pagination_walks_through_all_pages_without_overlap(client, headers):
     )
 
 
+def test_a_too_large_page_size_is_reduced_to_100_and_signalled(client, headers):
+    response = get(client, headers, "tech", "/tickets", page_size=5000)
+    body = response.json()
+    assert response.status_code == 200
+    assert len(body["items"]) == 100 and body["page_size"] == 100
+    assert body["pages"] == -(-body["total"] // 100)
+    assert response.headers["X-Page-Size-Adjusted"] == "100"
+    normal = get(client, headers, "tech", "/tickets", page_size=100)
+    assert "X-Page-Size-Adjusted" not in normal.headers
+
+
 def test_a_page_never_exceeds_100_items(client, headers):
     assert len(get(client, headers, "tech", "/tickets", page_size=100).json()["items"]) == 100
-    assert get(client, headers, "tech", "/tickets", page_size=101).status_code == 422
+    assert get(client, headers, "tech", "/tickets", page_size=101).status_code == 200
     assert get(client, headers, "tech", "/tickets", page_size=0).status_code == 422
     assert get(client, headers, "tech", "/tickets", page=0).status_code == 422
     assert get(client, headers, "tech", "/tickets", page=10_001).status_code == 422

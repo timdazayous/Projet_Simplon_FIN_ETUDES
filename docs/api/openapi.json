@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "API de données — Triage IA des tickets MSP",
-    "description": "\nAPI de données du projet de triage IA des tickets d'un MSP.\n\n## Authentification\n\n1. `POST /api/v1/auth/token` (formulaire OAuth2) renvoie un **jeton d'accès** (JWT, 15 minutes par\n   défaut) et un **jeton de rafraîchissement** (7 jours par défaut, à usage unique).\n2. Chaque requête protégée envoie `Authorization: Bearer <jeton d'accès>`.\n3. `POST /api/v1/auth/refresh` échange le jeton de rafraîchissement contre une nouvelle paire.\n   Un jeton déjà utilisé qui revient révoque toute la session.\n4. `POST /api/v1/auth/logout` révoque la session.\n\n## Rôles\n\n| Rôle | Accès |\n|---|---|\n| `client` | Uniquement les données de **son** entreprise |\n| `technicien` | Toutes les entreprises, sans les identités des demandeurs |\n| `responsable` | Comme le technicien, plus les identités (chaque lecture est journalisée) |\n| `administrateur` | Tous les droits |\n\nRéponses d'erreur : `401` jeton absent, invalide ou expiré ; `403` droits insuffisants ;\n`404` objet absent **ou d'une autre entreprise que celle du compte client** (même réponse) ;\n`422` paramètre invalide ; `429` trop de tentatives de connexion (5 par minute et par adresse IP).\n\n## Données\n\nAPI en **lecture seule**. Listes paginées (`page`, `page_size` de 100 au plus, réponse\n`{items, total, page, page_size}`). Statistiques calculées par la base, sur une période de 1 100\njours au plus. Les textes (`objet`, `contenu`) sont ceux déjà masqués à l'import ; aucune réponse\nne contient de haché, de pseudonyme ni de valeur chiffrée. L'identité d'un demandeur n'est lisible\nque par les rôles `responsable` et `administrateur`, et chaque lecture est journalisée.\nAucune inscription publique : les comptes sont créés par un administrateur.\n",
+    "description": "\nAPI de données du projet de triage IA des tickets d'un MSP.\n\n## Authentification\n\n1. `POST /api/v1/auth/token` (formulaire OAuth2) renvoie un **jeton d'accès** (JWT, 15 minutes par\n   défaut) et un **jeton de rafraîchissement** (7 jours par défaut, à usage unique).\n2. Chaque requête protégée envoie `Authorization: Bearer <jeton d'accès>`.\n3. `POST /api/v1/auth/refresh` échange le jeton de rafraîchissement contre une nouvelle paire.\n   Un jeton déjà utilisé qui revient révoque toute la session.\n4. `POST /api/v1/auth/logout` révoque la session.\n\n## Rôles\n\n| Rôle | Accès |\n|---|---|\n| `client` | Uniquement les données de **son** entreprise |\n| `technicien` | Toutes les entreprises, sans les identités des demandeurs |\n| `responsable` | Comme le technicien, plus les identités (chaque lecture est journalisée) |\n| `administrateur` | Tous les droits |\n\nRéponses d'erreur : `401` jeton absent, invalide ou expiré ; `403` droits insuffisants ;\n`404` objet absent **ou d'une autre entreprise que celle du compte client** (même réponse) ;\n`422` paramètre invalide ; `429` trop de tentatives de connexion (5 par minute et par adresse IP).\n\n## Données\n\nAPI en **lecture seule**. Listes paginées (`page`, `page_size` de 100 au plus, une demande plus\ngrande étant ramenée à 100 avec l'en-tête `X-Page-Size-Adjusted` ; réponse\n`{items, total, page, page_size, pages}`). Statistiques calculées par la base, sur une période\nde 1 100 jours au plus. Les textes (`objet`, `contenu`) sont ceux déjà masqués à l'import ;\naucune réponse ne contient de haché, de pseudonyme ni de valeur chiffrée. L'identité d'un\ndemandeur n'est lisible que par les rôles `responsable` et `administrateur`, et chaque lecture est journalisée.\nAucune inscription publique : les comptes sont créés par un administrateur.\n",
     "version": "0.2.0"
   },
   "paths": {
@@ -426,13 +426,12 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 100,
               "minimum": 1,
-              "description": "Éléments par page (100 au plus).",
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
               "default": 20,
               "title": "Page Size"
             },
-            "description": "Éléments par page (100 au plus)."
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
           },
           {
             "name": "date_from",
@@ -642,13 +641,12 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 100,
               "minimum": 1,
-              "description": "Éléments par page (100 au plus).",
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
               "default": 20,
               "title": "Page Size"
             },
-            "description": "Éléments par page (100 au plus)."
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
           }
         ],
         "responses": {
@@ -769,13 +767,12 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 100,
               "minimum": 1,
-              "description": "Éléments par page (100 au plus).",
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
               "default": 20,
               "title": "Page Size"
             },
-            "description": "Éléments par page (100 au plus)."
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
           }
         ],
         "responses": {
@@ -1211,13 +1208,12 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 100,
               "minimum": 1,
-              "description": "Éléments par page (100 au plus).",
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
               "default": 20,
               "title": "Page Size"
             },
-            "description": "Éléments par page (100 au plus)."
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
           }
         ],
         "responses": {
@@ -1304,13 +1300,12 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 100,
               "minimum": 1,
-              "description": "Éléments par page (100 au plus).",
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
               "default": 20,
               "title": "Page Size"
             },
-            "description": "Éléments par page (100 au plus)."
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
           }
         ],
         "responses": {
@@ -1413,13 +1408,12 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 100,
               "minimum": 1,
-              "description": "Éléments par page (100 au plus).",
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
               "default": 20,
               "title": "Page Size"
             },
-            "description": "Éléments par page (100 au plus)."
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
           },
           {
             "name": "date_from",
@@ -1623,13 +1617,12 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 100,
               "minimum": 1,
-              "description": "Éléments par page (100 au plus).",
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
               "default": 20,
               "title": "Page Size"
             },
-            "description": "Éléments par page (100 au plus)."
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
           },
           {
             "name": "date_from",
@@ -2934,7 +2927,13 @@
           "page_size": {
             "type": "integer",
             "title": "Page Size",
-            "description": "Nombre d'éléments demandés par page (100 au plus)."
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -2942,7 +2941,8 @@
           "items",
           "total",
           "page",
-          "page_size"
+          "page_size",
+          "pages"
         ],
         "title": "Page[AvisSummary]"
       },
@@ -2968,7 +2968,13 @@
           "page_size": {
             "type": "integer",
             "title": "Page Size",
-            "description": "Nombre d'éléments demandés par page (100 au plus)."
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -2976,7 +2982,8 @@
           "items",
           "total",
           "page",
-          "page_size"
+          "page_size",
+          "pages"
         ],
         "title": "Page[ClientOut]"
       },
@@ -3002,7 +3009,13 @@
           "page_size": {
             "type": "integer",
             "title": "Page Size",
-            "description": "Nombre d'éléments demandés par page (100 au plus)."
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -3010,7 +3023,8 @@
           "items",
           "total",
           "page",
-          "page_size"
+          "page_size",
+          "pages"
         ],
         "title": "Page[EvenementOut]"
       },
@@ -3036,7 +3050,13 @@
           "page_size": {
             "type": "integer",
             "title": "Page Size",
-            "description": "Nombre d'éléments demandés par page (100 au plus)."
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -3044,7 +3064,8 @@
           "items",
           "total",
           "page",
-          "page_size"
+          "page_size",
+          "pages"
         ],
         "title": "Page[ProblemeSummary]"
       },
@@ -3070,7 +3091,13 @@
           "page_size": {
             "type": "integer",
             "title": "Page Size",
-            "description": "Nombre d'éléments demandés par page (100 au plus)."
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -3078,7 +3105,8 @@
           "items",
           "total",
           "page",
-          "page_size"
+          "page_size",
+          "pages"
         ],
         "title": "Page[ProduitOut]"
       },
@@ -3104,7 +3132,13 @@
           "page_size": {
             "type": "integer",
             "title": "Page Size",
-            "description": "Nombre d'éléments demandés par page (100 au plus)."
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -3112,7 +3146,8 @@
           "items",
           "total",
           "page",
-          "page_size"
+          "page_size",
+          "pages"
         ],
         "title": "Page[TicketSummary]"
       },
@@ -3138,7 +3173,13 @@
           "page_size": {
             "type": "integer",
             "title": "Page Size",
-            "description": "Nombre d'éléments demandés par page (100 au plus)."
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -3146,7 +3187,8 @@
           "items",
           "total",
           "page",
-          "page_size"
+          "page_size",
+          "pages"
         ],
         "title": "Page[VersionProduitOut]"
       },

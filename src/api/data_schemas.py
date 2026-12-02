@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 
 class FromOrm(BaseModel):
@@ -23,7 +23,16 @@ class Page[T](BaseModel):
     items: list[T]
     total: int = Field(description="Nombre d'éléments après filtres, toutes pages confondues.")
     page: int = Field(description="Numéro de la page, à partir de 1.")
-    page_size: int = Field(description="Nombre d'éléments demandés par page (100 au plus).")
+    page_size: int = Field(
+        description=(
+            "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+        )
+    )
+
+    @computed_field(description="Nombre total de pages, avec cette taille de page.")
+    @property
+    def pages(self) -> int:
+        return -(-self.total // self.page_size)  # division arrondie au supérieur
 
 
 # ------------------------------------------------------------------------------------ tickets
