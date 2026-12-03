@@ -419,3 +419,13 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 - Lancement par le développeur sans recréer `triage-postgres`.
 - Première sonde TCP configurée sur le port 5429 au lieu de 5432 (faute de frappe) : « En attente » au lieu de « En ligne ». Corrigé, avec un rappel ajouté à la doc : dans le réseau Docker, la base écoute sur 5432 ; le 5433 n'existe que sur le poste.
 - Test de panne : `docker stop triage-api` donne deux vérifications en attente puis « Hors ligne » au 3e échec (15 h 39), et `docker start` le retour « En ligne » à la vérification suivante (15 h 40). Captures `c5-06` à `c5-08` dans `media/captures/c5-api/`.
+
+## 2026-12-02 — Reprise de la veille : faille GLPI et limites des résumés automatiques
+**Type** : décision
+**Contexte** : première séance de veille depuis le 21 octobre, soit six semaines manquées (maladie, alternance), notées sans antidater de synthèse. Première utilisation du brouillon automatique (#55) : 30 articles résumés en local par `gemma3:4b` (Ollama 0.40.19, installée juste avant), sans envoi externe, en 6 min 30.
+**Choix / Cause** :
+- **GLPI 11.0.14** corrige cinq failles « High », et notre 11.0.11 est concernée (avis CERT-FR CERTFR-2026-AVI-1646). La mise à jour se fera **après le délai de deux semaines**, à partir du 16 décembre (#107), car le risque est faible : GLPI n'écoute qu'en local et ne contient que des données fictives. Exception prévue dans un vrai MSP exposé à Internet. GLPI 12.0.3 est ajoutée à #24.
+- **Erreurs du modèle local** relevées : un produit d'Anthropic attribué à OpenAI, des notes de version mal résumées, un faux impact « santé ». Elles confirment la mention « généré par IA » et la relecture humaine obligatoire, et serviront d'argument au benchmark (C7).
+- **WCAG 2.5.3** (« Étiquette dans le nom », d'après Access42) ajouté aux objectifs d'accessibilité des user stories (US-02, US-14).
+- **Zensical 0.1.4** (dates Git sous Windows) : mise à jour à partir du 11 décembre (#108).
+**Raison / Résolution** : synthèse rédigée avec l'aide de l'IA à partir du brouillon, chaque information vérifiée à sa source, relue et validée par le développeur (`docs/veille/2026-12-02.md`).
