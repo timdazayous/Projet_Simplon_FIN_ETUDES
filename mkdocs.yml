@@ -51,6 +51,7 @@ nav:
       - Modèle de synthèse: veille/modele.md
       - "Synthèses":
           - 21 octobre 2026 (lancement): veille/2026-10-21.md
+          - 2 décembre 2026: veille/2026-12-02.md
   - Tri des tickets:
       - Conception du tri: conception-tri.md
       - Taxonomie: taxonomie.md

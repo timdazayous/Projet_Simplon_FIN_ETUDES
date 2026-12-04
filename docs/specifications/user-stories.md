@@ -35,6 +35,7 @@ L'interface vise la **conformité au RGAA 4.1, niveau AA**, ce qui correspond au
 | Une information n'est jamais portée par la seule couleur (priorité, confiance, alerte) | 1.4.1 | Libellé ou icône avec texte à côté de chaque couleur |
 | Contraste du texte d'au moins 4,5:1 | 1.4.3 | Outil de contraste et audit automatique (axe-core) |
 | Les champs ont des étiquettes et les erreurs sont décrites en texte | 3.3.1, 3.3.2 | Audit automatique et lecture au lecteur d'écran (NVDA) |
+| Le nom accessible d'un bouton ou d'un lien contient son texte visible (un `aria-label` reprend l'intitulé affiché), pour la commande vocale | 2.5.3 | Audit automatique et revue des `aria-label` (veille du 2 décembre 2026) |
 | Les messages d'état sont annoncés sans déplacer le focus (« Ticket enregistré ») | 4.1.3 | Lecture au lecteur d'écran |
 | Les tableaux de données ont des en-têtes | 1.3.1 | Audit automatique |
 | Les graphiques ont une alternative textuelle (tableau ou résumé) | 1.1.1 | Revue manuelle |
@@ -116,6 +117,7 @@ Scénario : corriger une proposition
 - **Accessibilité** :
   - le niveau de confiance est écrit en texte (« 52 %, incertain »), pas seulement en couleur (1.4.1) ;
   - la file se traite entièrement au clavier (2.1.1) ;
+  - les boutons « Accepter », « Corriger » et « Refuser » gardent leur intitulé visible dans leur nom accessible (2.5.3) ;
   - la validation est annoncée par un message d'état (4.1.3).
 
 **Compétences** : C10, C14, C17.
@@ -404,6 +406,7 @@ Scénario : dernier administrateur
   - les champs du formulaire ont une étiquette (3.3.2) ;
   - les erreurs sont décrites en texte, à côté du champ (3.3.1) ;
   - une action irréversible demande une confirmation accessible au clavier (2.1.1) ;
+  - le nom accessible de chaque bouton d'action contient son intitulé visible, par exemple « Désactiver » (2.5.3) ;
   - le résultat est annoncé par un message d'état (4.1.3).
 
 **Compétences** : C17 (gestion des droits et des accès), C10.
