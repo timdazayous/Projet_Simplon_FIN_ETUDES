@@ -429,3 +429,24 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 - **WCAG 2.5.3** (« Étiquette dans le nom », d'après Access42) ajouté aux objectifs d'accessibilité des user stories (US-02, US-14).
 - **Zensical 0.1.4** (dates Git sous Windows) : mise à jour à partir du 11 décembre (#108).
 **Raison / Résolution** : synthèse rédigée avec l'aide de l'IA à partir du brouillon, chaque information vérifiée à sa source, relue et validée par le développeur (`docs/veille/2026-12-02.md`).
+
+## 2026-12-07 — Veille : avis du CERT-FR non reliés aux tickets, texte complet de Hugging Face
+**Type** : décision
+**Contexte** : deuxième séance hebdomadaire de veille (`docs/veille/2026-12-07.md`), 30 articles plus 10 articles de Hugging Face résumés en local, environ 1 h pour le développeur.
+**Choix / Cause** :
+- En vérifiant si l'alerte Exchange du CERT-FR (CERTFR-2026-ALE-019, faille exploitée) serait reliée aux tickets, constat que 4 905 systèmes sur 15 614 des avis extraits (31 %) n'ont pas d'identifiant de produit, dont tout Exchange et SQL Server. Issue #110 : rapprocher aussi par le nom du produit dans la description.
+- Alerte PHP (CERTFR-2026-ALE-014) : la mise à jour du 7 décembre est sa clôture ; l'image `glpi/glpi:11.0.11` embarque PHP 8.5.12, non concernée (vérifié dans un conteneur jetable). Vérification ajoutée à #107.
+- Zensical : #108 vise la 0.1.5 (publiée le 2 décembre), à partir du 16 décembre.
+- Le flux de Hugging Face ne donne que les titres : FreshRSS récupère le texte sur la page (sélecteur CSS `.blog-content`, `robots.txt` du site : `Allow: /`), idée du développeur. Scraper maison écarté : FreshRSS le fait déjà.
+- Fin de séance avec `--mark-read`, idée du développeur, pour ne plus revoir les mêmes articles.
+- Idée du développeur notée dans #15 et #30 : un modèle de décision (Kev) pourrait trier les articles avant le résumé si le volume augmente ; il ne remplace pas Gemma pour rédiger.
+**Raison / Résolution** : synthèse rédigée avec l'aide de l'IA, chaque information vérifiée à sa source (API JSON du CERT-FR, GitHub, articles), relue et validée par le développeur.
+
+## 2026-12-08 — Mémoire du poste épuisée pendant la veille : cache des prompts d'Ollama
+**Type** : bug
+**Contexte** : relance de la veille sur 40 articles (`gemma3:4b` via `ollama serve`), avec une surveillance qui arrête le processus si la mémoire libre reste sous 1 Go plus de 10 secondes.
+**Choix / Cause** :
+- Symptôme : trois lancements arrêtés par la surveillance (963, 922 puis 874 Mo libres), toujours vers la fin, alors que le modèle chargé seul laissait 2,7 Go libres. Le 7 décembre, la première surveillance repérait le script par « un processus Python existe » et avait arrêté tous les processus Python du poste : corrigé en ciblant le numéro du processus (`/proc/<pid>/winpid`, `taskkill /T /PID`).
+- Première piste fausse : la projection du fichier du modèle (`mmap`). Le journal d'Ollama montre qu'il la désactive déjà par défaut (« disabling mmap for llama-server load by default ») ; le test qui semblait la mettre en cause l'avait forcée. Variante de modèle créée pour l'occasion, puis supprimée.
+- Cause, lue dans le journal de `llama-server` : le **cache des prompts** garde chaque texte traité (« prompt … tokens, checkpoints: 1, 35 à 130 MiB ») et grossit à chaque appel, jusqu'à environ 2,5 Go après une trentaine d'articles. (Les erreurs HTTP 500 du journal d'Ollama sont la conséquence de l'arrêt du script, qui annule la requête en cours, et non leur cause.)
+**Raison / Résolution** : un lancement se limite à 25 articles (`--max-articles 25`), puis `--mark-read` avant le lot suivant ; documenté dans `docs/veille/index.md`. Les 10 articles de Hugging Face ont été résumés à part (10 appels, mémoire minimale 1,7 Go). À reprendre pour le service LLM de l'application (C8) : surveiller la mémoire du moteur d'inférence, pas seulement la latence. Incident de réserve possible pour l'E5.

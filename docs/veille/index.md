@@ -73,8 +73,12 @@ Le script `scripts/veille_digest.py` prépare la séance : il récupère les art
 
 ```bash
 uv run python scripts/veille_digest.py --since 7d                 # brouillon des 7 derniers jours
-uv run python scripts/veille_digest.py --since 7d --mark-read     # et marque les articles comme lus
+uv run python scripts/veille_digest.py --since 7d --max-articles 25 --mark-read   # et marque les articles comme lus
 ```
+
+**Fin de séance** (depuis le 7 décembre 2026) : une fois la synthèse validée, les articles traités sont marqués comme lus (`--mark-read`). Sans cela, ils restent « non lus » dans FreshRSS et reviennent dans le brouillon de la semaine suivante, comme GLPI 11.0.14 le 7 décembre.
+
+**Mémoire du poste** (mesures des 7 et 8 décembre 2026) : le modèle `gemma3:4b` occupe environ 3,5 Go une fois chargé, et le **cache des prompts** du moteur d'inférence grossit à chaque article (de 35 à 130 Mo par texte traité, environ 2,5 Go après une trentaine d'appels). Pour rester au-dessus de 1 Go libre sur ce poste : arrêter les conteneurs inutiles et le navigateur, préférer le serveur seul (`ollama serve`) à l'application de bureau d'Ollama (2,4 Go à elle seule), et limiter un lancement à 25 articles (`--max-articles 25`).
 
 | Option | Rôle | Défaut |
 |---|---|---|
@@ -127,3 +131,4 @@ Les sources retenues et leur évaluation sont détaillées dans la page [Sources
 
 - [Veille du 21 octobre 2026 — synthèse de lancement](2026-10-21.md) : modèles de décision dans Ollama, sécurité de GLPI et version 12, fin de vie de Material for MkDocs, AI Act (transparence et maîtrise de l'IA).
 - [Veille du 2 décembre 2026](2026-12-02.md) : mise à jour de sécurité de GLPI, erreurs des résumés du modèle local, nom accessible des boutons (WCAG 2.5.3), mise à jour de Zensical. Première séance avec le brouillon automatique, après six semaines sans veille.
+- [Veille du 7 décembre 2026](2026-12-07.md) : faille d'Exchange activement exploitée, avis du CERT-FR non reliés aux tickets faute d'identifiant de produit, fin de l'alerte PHP (GLPI non concerné), Zensical 0.1.5, articles de Hugging Face récupérés en entier.
