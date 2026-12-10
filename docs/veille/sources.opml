@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<opml version="2.0">
+<opml xmlns:frss="https://freshrss.org/opml" version="2.0">
   <head><title>Veille — Triage IA MSP</title></head>
   <body>
     <outline text="Réglementation IA et données">
@@ -9,11 +9,12 @@
     <outline text="Services LLM et modèles">
       <outline type="rss" text="Ollama — blog" xmlUrl="https://ollama.com/blog/rss.xml" htmlUrl="https://ollama.com/blog"/>
       <outline type="rss" text="Ollama — versions" xmlUrl="https://github.com/ollama/ollama/releases.atom" htmlUrl="https://github.com/ollama/ollama/releases"/>
-      <outline type="rss" text="Hugging Face — blog" xmlUrl="https://huggingface.co/blog/feed.xml" htmlUrl="https://huggingface.co/blog"/>
+      <outline type="rss" text="Hugging Face — blog" xmlUrl="https://huggingface.co/blog/feed.xml" htmlUrl="https://huggingface.co/blog" frss:cssFullContent=".blog-content"/>
       <outline type="rss" text="Simon Willison (articles de fond)" xmlUrl="https://simonwillison.net/atom/entries/" htmlUrl="https://simonwillison.net/"/>
     </outline>
     <outline text="Outils, sécurité et accessibilité">
       <outline type="rss" text="CERT-FR" xmlUrl="https://www.cert.ssi.gouv.fr/feed/" htmlUrl="https://www.cert.ssi.gouv.fr/"/>
+      <outline type="rss" text="BleepingComputer" xmlUrl="https://www.bleepingcomputer.com/feed/" htmlUrl="https://www.bleepingcomputer.com/" frss:filtersActionRead="-intitle:&quot;Hugging Face&quot; -intitle:Microsoft -intitle:Windows -intitle:Exchange -intitle:Outlook -intitle:Azure -intitle:Teams -intitle:SharePoint -intitle:GLPI -intitle:PHP -intitle:TeamViewer -intitle:ransomware -intitle:zero-day -intitle:RMM -intitle:MSP -intitle:Fortinet -intitle:FortiGate -intitle:VMware -intitle:Veeam -intitle:Cisco -intitle:SQL -intitle:Ollama -intitle:breach -intitle:hashicorp"/>
       <outline type="rss" text="Access42" xmlUrl="https://access42.net/feed/" htmlUrl="https://access42.net/"/>
       <outline type="rss" text="Astral (uv, ruff)" xmlUrl="https://astral.sh/blog/rss.xml" htmlUrl="https://astral.sh/blog"/>
       <outline type="rss" text="Material for MkDocs — versions" xmlUrl="https://github.com/squidfunk/mkdocs-material/releases.atom" htmlUrl="https://github.com/squidfunk/mkdocs-material/releases"/>
