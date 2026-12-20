@@ -2,6 +2,8 @@
 
 **Statut : réalisé (Issue #35, 2026-11-12) : migration vers Zensical 0.1.1, variante `classic`. Décision prise par le développeur le 2026-10-21 (option B), avec retour à Material for MkDocs épinglé si le contrôle d'accessibilité n'est pas concluant ; le contrôle manuel dans un navigateur reste à faire avant fusion.** Essai réalisé le 2026-10-21. Suivi : Issue #13 (essai et décision).
 
+**Mise à jour du 20 décembre 2026** : la note de version 9.8.3 de Material for MkDocs (17 décembre 2026) repousse la fin de vie au **5 mai 2027**, avec des correctifs critiques et de sécurité jusqu'à cette date. Le choix de Zensical reste valable : il avait été pris avec la date annoncée à l'époque, et Zensical est le successeur maintenu. Le repli sur Material épinglé reste possible plus longtemps que prévu (voir la [veille du 20 décembre](../veille/2026-12-20.md)).
+
 ## Contexte
 
 Le site de documentation est construit avec MkDocs et le thème Material for MkDocs. La note de version 9.7.7 de Material annonce la **fin de vie du projet au 5 novembre 2026**. Après cette date, le site continue de se construire, mais sans correctif de sécurité (la 9.7.7 corrige justement une faille XSS dans les suggestions de recherche). De plus, l'avertissement affiché à chaque build rappelle que MkDocs 2.0 supprimera le système de plugins ; le projet est déjà protégé par la contrainte `mkdocs>=1.6,<2` dans `pyproject.toml`.
