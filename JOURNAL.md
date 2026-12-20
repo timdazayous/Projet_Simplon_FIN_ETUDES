@@ -450,3 +450,13 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 - Première piste fausse : la projection du fichier du modèle (`mmap`). Le journal d'Ollama montre qu'il la désactive déjà par défaut (« disabling mmap for llama-server load by default ») ; le test qui semblait la mettre en cause l'avait forcée. Variante de modèle créée pour l'occasion, puis supprimée.
 - Cause, lue dans le journal de `llama-server` : le **cache des prompts** garde chaque texte traité (« prompt … tokens, checkpoints: 1, 35 à 130 MiB ») et grossit à chaque appel, jusqu'à environ 2,5 Go après une trentaine d'articles. (Les erreurs HTTP 500 du journal d'Ollama sont la conséquence de l'arrêt du script, qui annule la requête en cours, et non leur cause.)
 **Raison / Résolution** : un lancement se limite à 25 articles (`--max-articles 25`), puis `--mark-read` avant le lot suivant ; documenté dans `docs/veille/index.md`. Les 10 articles de Hugging Face ont été résumés à part (10 appels, mémoire minimale 1,7 Go). À reprendre pour le service LLM de l'application (C8) : surveiller la mémoire du moteur d'inférence, pas seulement la latence. Incident de réserve possible pour l'E5.
+
+## 2026-12-20 — Veille : faille PHP corrigée par la mise à jour de GLPI, décisions automatisées
+**Type** : décision
+**Contexte** : veille des 9 au 20 décembre, en deux passages (64 articles le 10 décembre, 48 le 20 décembre), par lots de 6 articles ; pas de séance le week-end des 13 et 14 décembre (semaine notée comme manquée, synthèse non antidatée).
+**Choix / Cause** :
+- Faille PHP (CERTFR-2026-AVI-1743, preuves de concept publiques) : l'image GLPI actuelle contient PHP 8.5.12 (concernée), l'image `11.0.14` reconstruite le 20 décembre contient PHP 8.5.14 (corrigée), vérifié dans des conteneurs jetables. #107 devient prioritaire et épinglera l'image par son empreinte, le tag ayant été reconstruit.
+- L'avis « PostgreSQL » (AVI-1728) ne concerne que l'extension PostgreSQL Anonymizer, non utilisée.
+- CNIL, décisions automatisées (article 22) : le classement d'un ticket ne semble pas concerné, mais les critères d'une intervention humaine réelle servent de grille pour la file d'exceptions (#92).
+- Material for MkDocs repousse sa fin de vie au 5 mai 2027 : choix de Zensical inchangé, page de décision complétée. #108 vise Zensical 0.1.6.
+**Raison / Résolution** : synthèse rédigée avec l'aide de l'IA, chaque information vérifiée à sa source (API JSON du CERT-FR, CNIL, GitHub, image Docker), à relire et valider par le développeur. Mémoire minimale 1 062 Mo pendant les lots : lots de 4 si Docker Desktop est ouvert.
