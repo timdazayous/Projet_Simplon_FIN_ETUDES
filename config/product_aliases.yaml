@@ -10,6 +10,12 @@
 # acceptent aussi - et _. À l'écriture d'un alias, éviter les mots courants (« node », « word »,
 # « mail ») : un faux positif rattache à tort une fin de support à un ticket.
 
+# Avis du CERT-FR : « certfr » liste les valeurs de product_slug du produit. Quand un système
+# concerné n'a PAS de product_slug (31 % des systèmes, dont presque tout Microsoft), son texte
+# « description » est comparé à « certfr_description ». Un motif doit se trouver AU DÉBUT de la
+# description (« pilotes … pour VMware ESXi » ne désigne pas ESXi) et compter au moins deux mots
+# (« exchange » ou « office » seuls sont refusés au chargement).
+
 # Un avis du CERT-FR est « récent » s'il a été publié au plus N jours avant la création du ticket.
 advisory_window_days: 90
 # Nombre maximal d'avis et de problèmes connus rattachés à un ticket (les plus récents).
@@ -19,9 +25,11 @@ products:
   windows-server:
     aliases: ["serveur windows", "win server"]
     certfr: [windows]
+    certfr_description: ["windows server"]
   windows:
     aliases: []
     certfr: [windows]
+    certfr_description: ["windows 10 version", "windows 11 version"]
   ubuntu:
     aliases: []
     certfr: [ubuntu]
@@ -31,18 +39,22 @@ products:
   rhel:
     aliases: ["red hat", "redhat", "rhel"]
     certfr: [red-hat-enterprise-linux, red-hat-enterprise-linux-server]
+    certfr_description: ["red hat enterprise linux"]
   macos:
     aliases: ["mac os"]
     certfr: [macos]
   msexchange:
     aliases: ["exchange server", "microsoft exchange"]
     certfr: []
+    certfr_description: ["microsoft exchange server", "exchange server"]
   mssqlserver:
     aliases: ["sql server", "mssql"]
     certfr: []
+    certfr_description: ["microsoft sql server 2012", "microsoft sql server 2014", "microsoft sql server 2016", "microsoft sql server 2017", "microsoft sql server 2019", "microsoft sql server 2022", "microsoft sql server 2025"]
   office:
     aliases: ["microsoft office"]
     certfr: [office]
+    certfr_description: ["microsoft office"]
   esxi:
     aliases: ["vmware esxi"]
     certfr: []
@@ -73,6 +85,7 @@ products:
   nginx:
     aliases: []
     certfr: [nginx-open-source]
+    certfr_description: ["nginx open source"]
   grafana:
     aliases: []
     certfr: []
