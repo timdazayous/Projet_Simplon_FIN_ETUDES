@@ -1,11 +1,12 @@
 # Agrégation des sources en un jeu de données brutes unique
 
-**Issue** : #71 · **Compétence** : C3 (agréger, nettoyer et homogénéiser des données de plusieurs sources) · **Date** : 30 novembre 2026
+**Issue** : #71 · **Compétence** : C3 (agréger, nettoyer et homogénéiser des données de plusieurs sources) · **Date** : 30 novembre 2026, mise à jour le 25 décembre 2026
 
 Cette page décrit le script qui rassemble les sources du projet en **un seul jeu de données brutes**, nettoyé et homogénéisé. Ce jeu alimentera la base de données (C4) et l'API de données (C5). Il n'est **pas** le corpus d'entraînement : celui-ci est produit par `scripts/assemble_corpus.py`, avec son propre découpage et ses propres règles de sélection (voir [Corpus](corpus.md)). La spécification de départ est dans les [spécifications de l'extraction](specifications-extraction.md), section « Agrégation ».
 
 ## Résumé
 
+- Passage complet du 1er décembre 2026 : **513 139 enregistrements lus, 391 953 gardés**, en moins de 5 minutes, avec les cinq types de sources.
 - Un script, `scripts/aggregate.py`, lit les sept fichiers de tickets et d'alertes et les trois fichiers de référentiel de produits, puis écrit deux tables Parquet : `tickets.parquet` et `products.parquet`.
 - Une source absente est **signalée et comptée**, sans arrêter le traitement. L'option `--require-all` exige les cinq types de sources de la spécification.
 - Une source dont l'extraction a échoué est **traitée comme absente** (voir « Source en échec » plus bas).
@@ -227,7 +228,59 @@ Aucun texte n'est journalisé : les journaux et le rapport contiennent des compt
 | Écriture dans un fichier temporaire, puis remplacement | Écrire en place | Un échec ne laisse jamais un fichier à moitié écrit |
 | Alias de produits dans `config/product_aliases.yaml` | Alias dans le code | Versionné et relisible sans lire le code ; un alias ambigu se corrige par une PR |
 
-## Essai réel du 30 novembre 2026
+## Passage complet du 1er décembre 2026
+
+C'est le passage de référence : les **cinq types de sources** sont présents, et son résultat a été importé en base ([IMPORT.md](https://github.com/timdazayous/Projet_Simplon_FIN_ETUDES/blob/main/IMPORT.md)). Commande : `uv run python scripts/aggregate.py --require-all`, avec le modèle spaCy. Tous les chiffres viennent de `aggregation_report.json`, sauf mention contraire.
+
+| Mesure | Valeur |
+|---|---:|
+| Enregistrements lus | 513 139 |
+| Enregistrements écartés | 121 186 |
+| Enregistrements gardés | **391 953** (390 453 tickets, 1 500 alertes) |
+| Durée | 292,5 s |
+| Taille de `tickets.parquet` | 20,8 Mo |
+| Code de sortie | 0 |
+
+| Source | Lus | Gardés | Écartés | Motifs d'écart |
+|---|---:|---:|---:|---|
+| `glpi` | 300 | 300 | 0 | - |
+| `public_customer_support` | 7 682 | 7 677 | 5 | 5 `duplicate_text` |
+| `public_it_support` | 457 | 453 | 4 | 4 `duplicate_text` |
+| `public_support_urgency` | 800 | 800 | 0 | - |
+| `synthetic_tickets` | 2 400 | 1 906 | 494 | 300 `injected_copy_in_glpi`, 194 `duplicate_text` |
+| `synthetic_alerts` | 1 500 | 1 500 | 0 | - |
+| `bigdata` | 500 000 | 379 317 | 120 683 | 120 683 `duplicate_text` |
+| Total | 513 139 | **391 953** | 121 186 | 120 886 doublons de texte, 300 copies GLPI |
+
+**Aucune ligne corrompue** n'a été rencontrée : les extractions filtrent déjà en amont. Les contrôles de l'agrégation sont une seconde barrière, exercée par les tests avec des fichiers volontairement abîmés.
+
+**Référentiel lu** : 524 versions d'endoflife.date, 1 738 avis du CERT-FR et 17 problèmes connus de Windows. `products.parquet` contient 767 lignes : 524 `eol`, 237 `advisory` et 6 `known_issue` (les autres problèmes sont résolus).
+
+**Formats et étiquettes** : 503 600 dates sans fuseau prises pour de l'UTC (générateur et historique), 8 939 dates absentes laissées vides (jeux publics), 7 979 équipes calculées par les règles de routage.
+
+**Rattachement des produits**
+
+| Mesure | Valeur |
+|---|---:|
+| Tickets et alertes avec au moins un produit | 17 745 (**4,5 %**) |
+| Avec une version reconnue et une fin de support | 8 230 |
+| Dont fin de support atteinte à la date du ticket | 115 |
+| Avec au moins un avis récent du CERT-FR | 7 282 |
+| Avec un problème connu de Windows | 8 055 |
+| Versions citées mais inconnues d'endoflife.date | 10 |
+
+Windows (13 383) et macOS (3 944) font presque toutes les citations, car l'historique répète les mêmes modèles de phrases. Les avis rattachés datent de décembre 2025 à novembre 2026 : les tickets plus anciens de l'historique, qui commence en décembre 2023, n'en ont donc aucun.
+
+**RGPD.** Le détecteur ne trouve plus aucun nom dans GLPI (308 lors de l'essai du 30 novembre) : l'extraction les masque désormais à la source. Dans les jeux publics, il en masque 3 540, faux positifs compris. Contrôle séparé sur le fichier produit, le 4 décembre : aucune adresse e-mail ni aucun numéro de téléphone détecté.
+
+Le rapport compte aussi 13 428 « secrets » masqués dans l'historique. Vérification faite le 25 décembre sur les fichiers d'entrée, **aucun n'est un secret** :
+
+- 9 618 sont des balises déjà présentes (`[PASSWORD]`), reconnues une seconde fois ;
+- 3 810 sont des **faux positifs** : le mot « en » est pris pour la valeur d'un secret et remplacé par `[PASSWORD]`. Le défaut abîme légèrement ces textes, mais n'expose rien.
+
+## Premier essai du 30 novembre 2026
+
+Cet essai **partiel** (sans historique ni scraping) est conservé pour montrer la progression. Les chiffres à citer sont ceux du passage complet ci-dessus.
 
 Essai sur les données présentes sur le poste, écrit dans `data/processed/aggregated/` du worktree de travail (aucune écriture dans le dossier des données). Commande : `uv run python scripts/aggregate.py --data-dir <données>` (modèle spaCy actif). Durée : **144,6 s** pour 13 139 enregistrements lus, dont une grande partie passée dans le détecteur de noms.
 
@@ -276,7 +329,7 @@ Référentiel lu : 524 versions d'endoflife.date et 946 avis du CERT-FR (le fich
 
 Produits cités : Windows 211, mssqlserver 70, postgresql 67, docker-engine 62, macos 55, mysql 52, ubuntu 46, nodejs 45, msexchange 43, office 43, php 29, python 22, redis 20, debian 8.
 
-La part est faible parce que les textes du générateur et des jeux publics parlent peu de produits précis. Elle sera mesurée de nouveau sur l'historique de 500 000 tickets. Les avis du CERT-FR ne couvrent que août à novembre 2026 : seuls les tickets postérieurs à août 2026 peuvent y être rattachés, ce qui limite ce compteur pour l'historique.
+La part est faible parce que les textes du générateur et des jeux publics parlent peu de produits précis. Ce jour-là, les avis du CERT-FR extraits ne couvraient que août à novembre 2026.
 
 ## Limites connues
 
@@ -284,4 +337,5 @@ La part est faible parce que les textes du générateur et des jeux publics parl
 - Un nom de produit courant dans un autre sens (« office », « exchange ») peut produire un faux rattachement. Les alias sont volontairement prudents et versionnés.
 - La couverture des avis du CERT-FR dépend de la période extraite (`config/certfr.yaml`).
 - L'équipe d'un ticket sans catégorie, type ou priorité connus reste vide : une équipe calculée sur des valeurs manquantes serait fausse.
-- L'agrégation de l'historique complet (500 000 tickets) n'a pas encore été mesurée : durée et mémoire seront complétées après la génération.
+- La mémoire utilisée pendant le passage complet n'a pas été mesurée, seulement la durée.
+- Le masquage des secrets prend parfois un mot courant pour une valeur (« en », 3 810 cas dans l'historique).
