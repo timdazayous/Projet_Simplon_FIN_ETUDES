@@ -768,3 +768,143 @@ def test_product_config_file_is_valid_and_references_known_products():
     }
     assert tracked <= set(cfg.aliases)  # every tracked product has an entry
     assert set(cfg.aliases) <= tracked
+
+
+# --------------------------------------------------------------------------- CERT-FR descriptions
+
+
+def system(description: str, slug: str | None = None) -> dict:
+    return {
+        "vendor": "Microsoft",
+        "product": None,
+        "product_slug": slug,
+        "description": description,
+    }
+
+
+def advisory(*systems: dict, reference: str = "CERTFR-2026-AVI-1684") -> dict:
+    """Shape of CERTFR-2026-AVI-1684: published on 2026-12-07, Microsoft without product_slug."""
+    return {
+        "reference": reference,
+        "first_version_date": "2026-12-07",
+        "affected_systems": list(systems),
+    }
+
+
+def attached(*advisories: dict) -> tuple[ProductIndex, list[str]]:
+    """Index built with the real configuration, and the products of its advisory rows."""
+    idx = ProductIndex(aggregate.load_product_config(), [], list(advisories), [])
+    return idx, sorted(r["product"] for r in idx.product_rows())
+
+
+def test_advisory_without_slug_is_attached_by_its_description():
+    idx, products = attached(advisory(system("Microsoft Exchange Server Subscription Edition RTM")))
+    assert products == ["msexchange"]
+    assert (idx.advisory_by_slug, idx.advisory_by_description) == (0, 1)
+    mention = idx.detect("Exchange Server affiche des messages bizarres")[0][0]
+    assert idx.advisories_for(mention, date(2026, 12, 8)) == ["CERTFR-2026-AVI-1684"]
+
+
+@pytest.mark.parametrize(
+    ("description", "expected"),
+    [
+        ("Microsoft SQL Server 2022 pour systèmes x64 (GDR)", ["mssqlserver"]),
+        ("Microsoft Office LTSC 2024 pour éditions 64 bits", ["office"]),
+        ("Windows Server 2016 (Server Core installation)", ["windows-server"]),
+        ("Windows 11 Version 24H2 pour systèmes x64", ["windows"]),
+        ("Red Hat Enterprise Linux for x86_64 8 x86_64", ["rhel"]),
+        ("NGINX Open Source versions antérieures à 1.31.3", ["nginx"]),
+        # case, accents and separators do not matter
+        ("MICROSOFT  EXCHANGE-SERVER 2019", ["msexchange"]),
+        ("Micrósoft Éxchange Server 2019", ["msexchange"]),
+    ],
+)
+def test_description_patterns_of_the_configuration(description, expected):
+    assert attached(advisory(system(description)))[1] == expected
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Microsoft Exchange Online",
+        "Exchange Online",
+        "Exchange",
+        "Microsoft Exchange Serverless",  # word boundary
+        "Microsoft JDBC Driver 13.4 pour SQL Server",
+        "SQL Server Management Studio 22",
+        "Office Online Server",
+        "pilotes Data Center Graphics pour VMware ESXi",
+        ".NET 8.0 installé sur Windows Server",  # the motif is not at the start
+        "Plugin pour Microsoft Exchange Server",
+        "Microsoft Edge pour Windows",
+        "cbl2 mariadb 10.6.24-1",
+    ],
+)
+def test_description_negative_cases(description):
+    idx, products = attached(advisory(system(description)))
+    assert products == []
+    assert idx.advisory_by_description == 0
+
+
+def test_description_is_ignored_when_the_slug_is_filled():
+    # Unknown slug: no fallback on the description.
+    _, products = attached(advisory(system("Microsoft Exchange Server 2019", slug="autre")))
+    assert products == []
+    # Known slug: the slug decides, whatever the description says.
+    idx, products = attached(advisory(system("Microsoft Exchange Server 2019", slug="ubuntu")))
+    assert products == ["ubuntu"]
+    assert (idx.advisory_by_slug, idx.advisory_by_description) == (1, 0)
+
+
+def test_advisory_matched_by_both_methods_is_attached_once_and_counted_as_slug():
+    idx, products = attached(
+        advisory(
+            system("Windows Server 2016", slug="windows"),
+            system("Windows Server 2019"),
+            system("Microsoft Exchange Server 2019"),
+            system("Microsoft Exchange Server 2016"),
+        )
+    )
+    assert products == ["msexchange", "windows", "windows-server"]
+    # Unit: (advisory, product) pairs. windows and windows-server by slug, msexchange by text.
+    assert (idx.advisory_by_slug, idx.advisory_by_description) == (2, 1)
+
+
+@pytest.mark.parametrize("pattern", ['""', '"  "', "exchange", '"office "', '"windows-"', "12"])
+def test_too_general_description_pattern_is_refused(tmp_path, pattern):
+    path = tmp_path / "aliases.yaml"
+    path.write_text(
+        "advisory_window_days: 90\nmax_links_per_ticket: 5\n"
+        f"products:\n  msexchange:\n    certfr_description: [{pattern}]\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(aggregate.AggregationError, match="trop général"):
+        aggregate.load_product_config(path)
+
+
+def test_description_pattern_must_be_a_list(tmp_path):
+    path = tmp_path / "aliases.yaml"
+    path.write_text(
+        "advisory_window_days: 90\nmax_links_per_ticket: 5\n"
+        "products:\n  msexchange:\n    certfr_description: exchange server\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(aggregate.AggregationError, match="liste"):
+        aggregate.load_product_config(path)
+
+
+def test_report_counts_advisories_by_method_without_any_text(tmp_path):
+    raw = tmp_path / "data" / "raw"
+    description = "Windows 11 Version 24H2 pour systèmes x64"
+    write_jsonl(
+        raw / "certfr" / "avis.jsonl",
+        [*ADVISORIES, advisory(system(description), reference="CERTFR-2026-AVI-0300")],
+    )
+    write_jsonl(raw / "synthetic_tickets.jsonl", [synthetic_ticket(5)])
+    run(tmp_path / "data", tmp_path / "out", product_config=aggregate.load_product_config())
+    text = (tmp_path / "out" / "aggregation_report.json").read_text(encoding="utf-8")
+    counters = json.loads(text)["products"]
+    # AVI-0100 and AVI-0001 go to windows and windows-server by slug; AVI-0300 by description.
+    assert counters["advisory_by_slug"] == 4
+    assert counters["advisory_by_description"] == 1
+    assert "pour systèmes" not in text
