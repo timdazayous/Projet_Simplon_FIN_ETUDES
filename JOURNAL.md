@@ -460,3 +460,17 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 - CNIL, décisions automatisées (article 22) : le classement d'un ticket ne semble pas concerné, mais les critères d'une intervention humaine réelle servent de grille pour la file d'exceptions (#92).
 - Material for MkDocs repousse sa fin de vie au 5 mai 2027 : choix de Zensical inchangé, page de décision complétée. #108 vise Zensical 0.1.6.
 **Raison / Résolution** : synthèse rédigée avec l'aide de l'IA, chaque information vérifiée à sa source (API JSON du CERT-FR, CNIL, GitHub, image Docker), à relire et valider par le développeur. Mémoire minimale 1 062 Mo pendant les lots : lots de 4 si Docker Desktop est ouvert.
+
+## 2026-12-20 — GLPI 11.0.14 : failles de GLPI et de PHP corrigées
+**Type** : décision
+**Contexte** : #107, issue des veilles des 2 et 20 décembre. GLPI 11.0.11 était concerné par cinq failles de GLPI (CERTFR-2026-AVI-1646) et, par son image, par une faille de PHP avec preuves de concept publiques (CERTFR-2026-AVI-1743, PHP 8.5.12).
+**Choix / Cause** : passage à `glpi/glpi:11.0.14`, épinglée par tag **et** par empreinte, car le tag a été reconstruit le 20 décembre pour embarquer PHP 8.5.14. Sauvegarde avant la mise à jour : export SQL et copie à froid des deux volumes, hors du dépôt.
+**Raison / Résolution** : migration de schéma jouée au démarrage ; contrôles réussis (version en base et page « À propos » en 11.0.14, `db:check_schema_integrity` OK, PHP 8.5.14, compte `glpi_reader` inchangé, extraction incrémentale et API v2 en simulation). Procédure et retour arrière écrits dans `docs/glpi.md`. Alternative écartée : tag seul (la même étiquette peut désigner deux images).
+
+## 2026-12-25 — Rotation du mot de passe de la base GLPI : installation automatique déclenchée
+**Type** : incident
+**Contexte** : #64. La valeur de `GLPI_DB_PASSWORD` avait été affichée par l'assistant le 8 novembre ; elle devait être considérée comme compromise. Nouvelle valeur générée par le développeur dans `.env` et son gestionnaire de mots de passe, appliquée par `ALTER USER` (SQL par l'entrée standard, aucune valeur affichée). Ancienne valeur refusée (erreur 1045), nouvelle acceptée.
+**Choix / Cause** :
+- Symptôme : après `up -d --force-recreate`, le journal de `glpi-app` affiche « Unable to connect to database », puis « GLPI is not installed. but auto-install is enabled. Starting installation. », en boucle.
+- Cause : le fichier de connexion de GLPI (`/var/glpi/config/config_db.php`) vit dans le volume et gardait l'ancienne valeur. Le script de démarrage de l'image (`/opt/glpi/entrypoint/install.sh`) teste la connexion avec `db:check` ; un code d'erreur ≥ 5 lui fait conclure que GLPI n'est pas installé, et il lance `database:install`.
+**Raison / Résolution** : conteneur arrêté aussitôt ; base vérifiée intacte (442 tables, 300 tickets, 61 entités, comptes inchangés) : l'installation a échoué sans écrire. Fichier de connexion réécrit par `database:configure --reconfigure` dans un conteneur ponctuel (`compose run --no-deps --user www-data`), la variable étant développée dans le conteneur ; `db:check` OK, puis redémarrage normal (« GLPI is installed ») et contrôles réussis. Procédure corrigée dans `docs/glpi.md` : réécrire le fichier **avant** de redémarrer. Piste : `GLPI_SKIP_AUTOINSTALL=true` une fois GLPI installé. Incident de réserve possible.

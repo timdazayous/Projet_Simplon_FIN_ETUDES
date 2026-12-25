@@ -26,7 +26,7 @@ Le fichier `infra/glpi/docker-compose.yml` définit deux services :
 
 | Service | Image (tag épinglé) | Rôle |
 |---|---|---|
-| `glpi` | `glpi/glpi:11.0.11` | Application GLPI 11 (image officielle) |
+| `glpi` | `glpi/glpi:11.0.14` (épinglée par empreinte, PHP 8.5.14) | Application GLPI 11 (image officielle) |
 | `db` | `mariadb:10.11.19` | Base de données de GLPI |
 
 **Pourquoi des tags précis** : `latest` et même `11` changent avec le temps (au moment de la rédaction, `latest` pointe déjà sur GLPI 12). Un tiers qui suit cette page obtient ainsi la même version. La mise à jour est un choix volontaire (voir plus bas). **Alternative écartée** : `glpi/glpi:latest`, non reproductible.
@@ -134,6 +134,50 @@ docker compose --env-file .env -f infra/glpi/docker-compose.yml down -v
 ```
 
 Rester sur la branche 11.0 : passer à GLPI 12 est une décision à prendre à part, car le schéma de base change entre versions majeures.
+
+### Mise à jour pas à pas (suivie pour 11.0.11 → 11.0.14, décembre 2026)
+
+Cette mise à jour corrigeait cinq failles de GLPI (avis CERTFR-2026-AVI-1646) et, par l'image reconstruite, une faille de PHP (avis CERTFR-2026-AVI-1743 : PHP 8.5.12 → 8.5.14). Voir les veilles du [2 décembre](veille/2026-12-02.md) et du [20 décembre](veille/2026-12-20.md).
+
+1. **Vérifier la cible** : la dernière version corrective de la branche 11.0, publiée depuis plus de deux semaines. Contrôler PHP dans l'image, dans un conteneur jetable : `docker run --rm --entrypoint php glpi/glpi:<version> -v`.
+2. **Sauvegarder**, hors du dépôt : l'export SQL (voir plus bas), puis une **copie à froid** des deux volumes, la base arrêtée. La copie à froid permet de revenir exactement à l'état d'avant, y compris si la migration de schéma a échoué à mi-chemin :
+
+    ```bash
+    docker stop glpi-db
+    docker run --rm -v triage-glpi_db_data:/data:ro -v "<dossier de sauvegarde>":/backup alpine tar czf /backup/db_data.tgz -C /data .
+    docker run --rm -v triage-glpi_glpi_data:/data:ro -v "<dossier de sauvegarde>":/backup alpine tar czf /backup/glpi_data.tgz -C /data .
+    ```
+
+3. **Changer l'image** dans `infra/glpi/docker-compose.yml`, avec le tag **et** l'empreinte (`glpi/glpi:11.0.14@sha256:…`). Le tag `11.0.14` a été reconstruit après sa publication pour embarquer le nouveau PHP : seule l'empreinte garantit d'obtenir la même image plus tard. Lire l'empreinte avec `docker image inspect glpi/glpi:<version> --format '{{index .RepoDigests 0}}'`.
+4. **Redémarrer** : `docker compose --env-file .env -f infra/glpi/docker-compose.yml up -d`. Le journal affiche « GLPI is installed, and auto-update is enabled. Starting update... » : la migration de schéma se joue seule.
+5. **Contrôler** :
+    - la version en base (`version` dans `glpi_configs`) et la page « À propos » ;
+    - `docker exec glpi-app php bin/console db:check_schema_integrity` doit répondre « Le schéma de la base de données est OK » ;
+    - `docker exec glpi-app php -v` ;
+    - l'extraction incrémentale (`uv run python scripts/extract_glpi_sql.py`) ;
+    - l'API v2 en simulation (`uv run python scripts/inject_glpi.py --dry-run --count 1`).
+
+**Retour arrière** : arrêter GLPI, remettre l'ancienne image dans le fichier compose, restaurer les deux archives dans les volumes (vider le volume, puis `tar xzf` dans un conteneur `alpine`), puis redémarrer. L'export SQL seul ne suffit pas après une migration : il faudrait d'abord vider la base migrée.
+
+### Changer le mot de passe de la base (rotation)
+
+Procédure suivie le 25 décembre 2026 (#64), après l'affichage accidentel de l'ancienne valeur le 8 novembre. **Aucune valeur n'est affichée** à aucun moment.
+
+1. Le développeur génère la nouvelle valeur (`uv run python -c "import secrets; print(secrets.token_urlsafe(32))"`), la range dans son gestionnaire de mots de passe, puis la reporte dans `GLPI_DB_PASSWORD` du `.env`.
+2. Appliquer la valeur dans MariaDB avec le compte racine, en envoyant le SQL par l'**entrée standard** du conteneur (`docker exec -i glpi-db sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"'`, SQL `ALTER USER 'glpi'@'%' IDENTIFIED BY '…'` lu depuis le `.env` par un petit script). La valeur n'apparaît ni dans une ligne de commande, ni dans l'historique, ni à l'écran.
+3. **Avant de redémarrer GLPI**, réécrire son fichier de connexion. Il est stocké dans le volume (`/var/glpi/config/config_db.php`) et garde l'ancienne valeur, même si la variable d'environnement change :
+
+    ```bash
+    docker compose --env-file .env -f infra/glpi/docker-compose.yml run --rm --no-deps --user www-data --entrypoint sh glpi \
+      -c 'bin/console database:configure --reconfigure --no-interaction --db-host="$GLPI_DB_HOST" --db-port="$GLPI_DB_PORT" --db-name="$GLPI_DB_NAME" --db-user="$GLPI_DB_USER" --db-password="$GLPI_DB_PASSWORD" && bin/console db:check --quiet'
+    ```
+
+    La variable est développée **dans** le conteneur : elle ne passe pas par le terminal du poste.
+4. Recréer les conteneurs (`up -d --force-recreate`), puis vérifier que la **nouvelle valeur est acceptée** et que l'**ancienne est refusée** (erreur 1045), et refaire les contrôles de la mise à jour.
+
+**Piège rencontré** : redémarrer GLPI avant l'étape 3. Son script de démarrage n'arrive plus à se connecter avec l'ancienne valeur, conclut que GLPI « n'est pas installé » et lance une **installation automatique**. Ici, elle a échoué sans rien écrire, car la base contenait déjà ses tables. Mais le conteneur redémarrait en boucle. Il a été arrêté aussitôt, puis la base a été vérifiée : 442 tables, 300 tickets, 61 entités et les comptes intacts. Pour éviter tout risque, on peut mettre `GLPI_SKIP_AUTOINSTALL=true` dans l'environnement du service une fois GLPI installé : c'est une piste d'amélioration.
+
+**Règle préventive** : ne lire du `.env` que les **noms** de variables, jamais les valeurs (par exemple `grep -o '^[A-Z_]*' .env`). Pour vérifier qu'une valeur est présente, contrôler sa longueur, pas son contenu.
 
 ## Sauvegarde et restauration
 
