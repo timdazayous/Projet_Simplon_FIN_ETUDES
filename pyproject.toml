@@ -34,7 +34,7 @@ dev = [
     "ruff>=0.16.10",
 ]
 docs = [
-    "zensical==0.1.1",
+    "zensical==0.1.6",
 ]
 # Récupération des jeux publics (Issue #29) : absent de la CI et de l'installation de base.
 data = [

@@ -102,3 +102,11 @@ Je recommande l'**option B en deux temps**, avec la variante `classic` pour limi
 - **Résultats** : build strict sans problème ; 28 fichiers HTML, les mêmes chemins que la build Material ; aucune ressource chargée depuis Google Fonts (le `grep` sur les deux domaines de polices Google ne renvoie rien).
 - **Écart connu** : le message d'erreur de copie de code (« Could not copy to clipboard ») reste en anglais.
 - **Sources** : [PyPI](https://pypi.org/project/zensical/), [notes de version 0.1.1](https://github.com/zensical/zensical/releases/tag/v0.1.1) et [0.1.0](https://github.com/zensical/zensical/releases/tag/v0.1.0).
+
+## Mise à jour en 0.1.6 (Issue #108, 25 décembre 2026)
+
+- **Version retenue** : Zensical **0.1.6** (publiée sur PyPI le 8 décembre 2026), épinglée avec `zensical==0.1.6` (dépend de `zensical-ui` 0.0.45). La section précédente décrit la migration initiale en 0.1.1.
+- **Règle des deux semaines** : les 0.1.7 (17 décembre) et 0.1.8 (24 décembre) sont trop récentes. La 0.1.7, qui améliore l'accès au clavier, est à reprendre dans un second temps, à partir du 31 décembre.
+- **Images manquantes** : la 0.1.6 les signale et le build strict échoue, ce qui a été vérifié avec une image Markdown absente ajoutée provisoirement. Une balise HTML `<img>` absente, ajoutée en même temps, n'a pas été signalée. La documentation ne contient aujourd'hui aucune image : rien à corriger.
+- **Comparaison 0.1.1 / 0.1.6** : mêmes 45 pages HTML ; sur chacune, menu, table des matières, liens de pied de page, titres, texte, tableaux, blocs de code et blocs Mermaid identiques ; index de recherche identique (613 entrées). Seuls la feuille de style et le script du thème changent. Des captures dans Microsoft Edge sans interface (agrégation, taxonomie, pilotage, modèle de données) ne montrent pas de différence visible.
+- **Non vérifié** : la saisie dans la recherche, la navigation au clavier, l'affichage sur mobile et le mode de prévisualisation (`zensical serve`).
