@@ -14,7 +14,7 @@ import time
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -28,6 +28,7 @@ OTHER_THEME = "Autres"
 AI_MENTION = "Résumé généré par IA"
 READ_TAG = "user/-/state/com.google/read"
 FOLDER_PREFIX = "user/-/label/"
+PAGE_SIZE = 100  # articles read or marked per request
 
 SUMMARY_PROMPT = (
     "Tu aides un développeur à faire sa veille technique. Résume en français, en 2 à 3 phrases "
@@ -65,6 +66,7 @@ class Article:
     url: str
     published: datetime | None
     text: str
+    received: datetime | None = None  # arrival in FreshRSS (what ``since`` filters on)
 
 
 @dataclass
@@ -80,6 +82,14 @@ class Report:
     marked_read: int = 0
     duration_seconds: float = 0.0
     failed_titles: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class MarkResult:
+    """Counters of a mark-read-only run."""
+
+    marked: int
+    kept: int  # unread articles left because of the ``until`` bound
 
 
 class FreshRSSClient:
@@ -121,9 +131,30 @@ class FreshRSSClient:
 
     def unread(self, since: datetime | None, limit: int) -> tuple[list[Article], bool]:
         """Return up to ``limit`` unread articles (newest first) and whether more remain."""
+        articles, continuation = self._unread_page(since, limit)
+        return articles, bool(continuation)
+
+    def all_unread(self, since: datetime | None, page_size: int = PAGE_SIZE) -> list[Article]:
+        """Return every unread article of the period, following the pagination."""
+        articles: list[Article] = []
+        continuation, seen = "", set()
+        while True:
+            page, continuation = self._unread_page(since, page_size, continuation)
+            articles += page
+            if not continuation:
+                return articles
+            if continuation in seen:  # never loop, never return a partial list silently
+                raise FreshRSSError("stream/contents repeated the same continuation")
+            seen.add(continuation)
+
+    def _unread_page(
+        self, since: datetime | None, limit: int, continuation: str = ""
+    ) -> tuple[list[Article], str]:
         params: dict[str, str | int] = {"n": limit, "xt": READ_TAG}
         if since is not None:
             params["ot"] = int(since.timestamp())
+        if continuation:
+            params["c"] = continuation
         try:
             response = self._http.get(
                 f"{self._base}/reader/api/0/stream/contents/reading-list",
@@ -135,7 +166,7 @@ class FreshRSSClient:
         except (httpx2.HTTPError, ValueError) as exc:
             raise FreshRSSError(f"stream/contents failed ({type(exc).__name__})") from None
         articles = [parse_item(item) for item in data.get("items", [])]
-        return articles, bool(data.get("continuation"))
+        return articles, str(data.get("continuation") or "")
 
     def mark_read(self, ids: list[str]) -> None:
         """Mark articles as read (needs the POST token)."""
@@ -174,6 +205,7 @@ def parse_item(item: dict) -> Article:
         "",
     )
     published = item.get("published")
+    received = str(item.get("timestampUsec", ""))  # microseconds, as a string
     return Article(
         id=str(item.get("id", "")),
         title=strip_html(item.get("title") or "(sans titre)"),
@@ -182,7 +214,31 @@ def parse_item(item: dict) -> Article:
         url=canonical[0].get("href", ""),
         published=datetime.fromtimestamp(published, UTC) if isinstance(published, int) else None,
         text=strip_html(content),
+        received=datetime.fromtimestamp(int(received) / 1e6, UTC) if received.isdigit() else None,
     )
+
+
+def mark_period_read(
+    client: FreshRSSClient, since: datetime, until: datetime | None = None
+) -> MarkResult:
+    """Mark every unread article of the period as read, without reading its content.
+
+    ``until`` is excluded: an article published or received from that instant stays unread,
+    as does an article without any date (it cannot be placed in the period).
+    """
+    articles = client.all_unread(since)  # list everything first: marking shifts the pages
+    ids = [a.id for a in articles if until is None or _is_before(a, until)]
+    for start in range(0, len(ids), PAGE_SIZE):
+        try:
+            client.mark_read(ids[start : start + PAGE_SIZE])
+        except FreshRSSError as exc:
+            raise FreshRSSError(f"{exc}, {start} of {len(ids)} already marked") from None
+    return MarkResult(marked=len(ids), kept=len(articles) - len(ids))
+
+
+def _is_before(article: Article, until: datetime) -> bool:
+    dates = [d for d in (article.published, article.received) if d is not None]
+    return bool(dates) and max(dates) < until
 
 
 def load_themes(path: Path = DEFAULT_THEMES_PATH) -> list[dict]:
@@ -316,3 +372,9 @@ def parse_since(value: str, now: datetime | None = None) -> datetime:
     if re.fullmatch(r"\d+d", value):
         return datetime.fromtimestamp(now.timestamp() - int(value[:-1]) * 86400, UTC)
     return datetime.fromisoformat(value).replace(tzinfo=UTC)
+
+
+def parse_until(value: str) -> datetime:
+    """A date ``AAAA-MM-JJ`` to midnight UTC (same time zone as ``parse_since``)."""
+    day = date.fromisoformat(value)
+    return datetime(day.year, day.month, day.day, tzinfo=UTC)
