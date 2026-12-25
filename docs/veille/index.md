@@ -76,7 +76,18 @@ uv run python scripts/veille_digest.py --since 7d                 # brouillon de
 uv run python scripts/veille_digest.py --since 7d --max-articles 25 --mark-read   # et marque les articles comme lus
 ```
 
-**Fin de séance** (depuis le 7 décembre 2026) : une fois la synthèse validée, les articles traités sont marqués comme lus (`--mark-read`). Sans cela, ils restent « non lus » dans FreshRSS et reviennent dans le brouillon de la semaine suivante, comme GLPI 11.0.14 le 7 décembre.
+**Fin de séance** (depuis le 7 décembre 2026) : une fois la synthèse validée, les articles de la séance sont marqués comme lus. Sans cela, ils restent « non lus » dans FreshRSS et reviennent dans le brouillon de la semaine suivante, comme GLPI 11.0.14 le 7 décembre. La commande ne relance aucun résumé et n'appelle pas le modèle :
+
+```bash
+uv run python scripts/veille_digest.py --since AAAA-MM-JJ --until AAAA-MM-JJ --mark-read-only
+```
+
+- `--since` : le début de la période couverte par la synthèse (date incluse).
+- `--until` : la borne de fin (date **exclue**). Pour une séance du 20 décembre qui couvre toute la journée, écrire `2026-12-21`. Un article publié **ou** reçu par FreshRSS à partir de cette date reste non lu. Sans `--until`, tous les articles non lus depuis `--since` sont marqués.
+- Les deux dates commencent à minuit, heure universelle (UTC), soit 1 h du matin à Paris en hiver.
+- `--since` porte sur la date de **réception** par FreshRSS (c'est ainsi que filtre son API), et non sur la date de publication affichée dans le brouillon.
+- La commande traite **tous** les articles de la période, sans la limite de `--max-articles`. Un article de la période que le brouillon n'a pas listé (limite atteinte) est donc marqué lui aussi : vérifier avant que rien ne reste à lire.
+- Elle affiche seulement des compteurs, sans aucun titre. Elle refuse les options de résumé.
 
 **Mémoire du poste** (mesures des 7 et 8 décembre 2026) : le modèle `gemma3:4b` occupe environ 3,5 Go une fois chargé, et le **cache des prompts** du moteur d'inférence grossit à chaque article (de 35 à 130 Mo par texte traité, environ 2,5 Go après une trentaine d'appels). Pour rester au-dessus de 1 Go libre sur ce poste : arrêter les conteneurs inutiles et le navigateur, préférer le serveur seul (`ollama serve`) à l'application de bureau d'Ollama (2,4 Go à elle seule), et limiter un lancement à 25 articles (`--max-articles 25`).
 
@@ -87,6 +98,8 @@ uv run python scripts/veille_digest.py --since 7d --max-articles 25 --mark-read 
 | `--max-chars` | Caractères de l'article envoyés au modèle | 1500 |
 | `--provider` | `ollama` (local) ou `groq` | `ollama` |
 | `--mark-read` | Marque les articles listés comme lus, après l'écriture du fichier | désactivé |
+| `--mark-read-only` | Marque tous les articles de la période comme lus, sans résumé ni brouillon | désactivé |
+| `--until` | Borne de fin `AAAA-MM-JJ`, exclue (seulement avec `--mark-read-only`) | aucune |
 | `--no-theme-drafts` | Saute les brouillons par thème (un appel de moins par thème) | désactivé |
 
 **Sortie** : `data/veille/AAAA-MM-JJ-brouillon.md`, dossier ignoré par Git. Les textes des articles sont des contenus tiers : ils ne sont jamais versionnés ni journalisés. Seule la synthèse validée par le développeur est copiée dans `docs/veille/AAAA-MM-JJ.md`, avec la mention des parties générées.
