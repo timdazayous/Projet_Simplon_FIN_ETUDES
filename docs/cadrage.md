@@ -156,8 +156,8 @@ Le planning est **provisoire** : il est revu à chaque fin de sprint, en fonctio
 |---|---|---|---|
 | 1. Cadrage et fondations | 6 octobre → 2 novembre 2026 | Pilotage, veille, CI, documentation, choix de l'outil de ticketing, service LLM, taxonomie, cadrage | E2 (veille, service IA), socle transverse |
 | 2. Données | novembre → mi-décembre 2026 | Générateur de tickets, extraction des cinq sources, agrégation, base de données (Merise, RGPD), API de données | E1 |
-| 3. Modèle et service IA | mi-décembre 2026 → janvier 2027 | Classifieur, API du modèle, tests, CI de ré-entraînement, monitoring, benchmark | E2, E3 |
+| 3. Modèle et service IA | mi-décembre 2026 → 8 février 2027 | Classifieur, API du modèle, tests, CI de ré-entraînement, monitoring, benchmark | E2, E3 |
 | 4. Application | février 2027 | Spécifications, maquettes, front React accessible, intégration, CI/CD, pré-production | E4 |
 | 5. Production | mars 2027 | Monitoring applicatif, journalisation, alertes, incident documenté | E5 |
 | Finitions et préparation | avril → juin 2027 | Rapports, ajustements, répétitions de la soutenance | toutes |
-| Soutenance | juillet 2027 | | |
+| Soutenance | juillet 2027, peut-être dès juin | | |

@@ -474,3 +474,9 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 - Symptôme : après `up -d --force-recreate`, le journal de `glpi-app` affiche « Unable to connect to database », puis « GLPI is not installed. but auto-install is enabled. Starting installation. », en boucle.
 - Cause : le fichier de connexion de GLPI (`/var/glpi/config/config_db.php`) vit dans le volume et gardait l'ancienne valeur. Le script de démarrage de l'image (`/opt/glpi/entrypoint/install.sh`) teste la connexion avec `db:check` ; un code d'erreur ≥ 5 lui fait conclure que GLPI n'est pas installé, et il lance `database:install`.
 **Raison / Résolution** : conteneur arrêté aussitôt ; base vérifiée intacte (442 tables, 300 tickets, 61 entités, comptes inchangés) : l'installation a échoué sans écrire. Fichier de connexion réécrit par `database:configure --reconfigure` dans un conteneur ponctuel (`compose run --no-deps --user www-data`), la variable étant développée dans le conteneur ; `db:check` OK, puis redémarrage normal (« GLPI is installed ») et contrôles réussis. Procédure corrigée dans `docs/glpi.md` : réécrire le fichier **avant** de redémarrer. Piste : `GLPI_SKIP_AUTOINSTALL=true` une fois GLPI installé. Incident de réserve possible.
+
+## 2026-12-25 — Échéance de la phase 3 fixée au 8 février 2027
+**Type** : décision
+**Contexte** : la phase 2 (données, E1) est close. La soutenance, prévue en juillet 2027, pourrait avoir lieu un mois plus tôt. L'assistant proposait le 28 février pour la phase 3 (service IA et modèle, E2 et E3) ; le développeur a demandé une date plus proche.
+**Choix / Cause** : jalon au 8 février 2027, soit la fin du sprint 9 et trois sprints complets après le sprint 6.
+**Raison / Résolution** : garder du temps pour l'application, les finitions et les répétitions même si la soutenance est avancée. Alternative écartée : le 28 février, trop proche des phases suivantes. L'échéance sera revue à chaque fin de sprint selon la vélocité.

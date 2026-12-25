@@ -4,7 +4,7 @@ Contexte permanent du projet. Ce fichier reste **court** : les détails par doma
 
 ## Contexte
 
-Projet de fin de formation **Développeur en intelligence artificielle (Simplon)**. Soutenance devant jury en **juillet 2027** ; objectif : projet **terminé début 2027**, puis peaufinage et répétitions. Le développeur est en reconversion, travaille dans un MSP (Autotask, Zabbix, Rewst) et est **débutant en front-end**. Rythme : 2 à 3 h par semaine minimum, plus quand possible.
+Projet de fin de formation **Développeur en intelligence artificielle (Simplon)**. Soutenance devant jury en **juillet 2027**, peut-être dès juin ; objectif : projet **terminé début 2027**, puis peaufinage et répétitions. Le développeur est en reconversion, travaille dans un MSP (Autotask, Zabbix, Rewst) et est **débutant en front-end**. Rythme : 2 à 3 h par semaine minimum, plus quand possible.
 
 **Commanditaire fictif** : un MSP d'une trentaine de personnes gérant une soixantaine de PME clientes.
 
@@ -131,7 +131,7 @@ Autres skills (RGPD, front accessible, MLOps…), plugins et serveurs MCP : **à
 
 ## Priorités actuelles
 
-Le backlog fait foi : **GitHub Project « Triage IA MSP — Pilotage »** (https://github.com/users/timdazayous/projects/2, public). Sprints de 2 semaines depuis le 2026-10-06. Jalons : « Phase 1 — Cadrage et fondations » (→ 2026-11-02), « Phase 2 — Données (E1) » (→ 2026-12-13). **En début de séance, faire le point** avec `gh pr list`, `gh issue list` et l'état du Project plutôt que de se fier à ce résumé.
+Le backlog fait foi : **GitHub Project « Triage IA MSP — Pilotage »** (https://github.com/users/timdazayous/projects/2, public). Sprints de 2 semaines depuis le 2026-10-06. Jalons : « Phase 1 — Cadrage et fondations » (→ 2026-11-02), « Phase 2 — Données (E1) » (close le 2026-12-25), « Phase 3 — Service IA et modèle (E2, E3) » (→ 2027-02-08). **En début de séance, faire le point** avec `gh pr list`, `gh issue list` et l'état du Project plutôt que de se fier à ce résumé.
 
 État au 2026-10-21 :
 - **Sprint 1** (6 → 19 octobre) : terminé, 15 points sur 18. Compte rendu : `docs/sprints/sprint-01.md`.
