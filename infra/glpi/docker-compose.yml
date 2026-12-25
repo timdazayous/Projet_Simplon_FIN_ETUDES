@@ -37,8 +37,9 @@ services:
         max-size: "10m"
 
   glpi:
-    # Tag de la version corrective 11.0.11 (les tags « 11 » et « latest » bougent)
-    image: glpi/glpi:11.0.11
+    # Version corrective 11.0.14, épinglée par tag ET par empreinte : le tag a été reconstruit
+    # le 2026-12-20 (PHP 8.5.14, avis CERTFR-2026-AVI-1743). L'empreinte garantit la même image.
+    image: glpi/glpi:11.0.14@sha256:3fbcedb93b635e1ea4fa0e23db86ff41c4c9f64cfc084ac042a44c260ed892c1
     container_name: glpi-app
     restart: unless-stopped
     depends_on:

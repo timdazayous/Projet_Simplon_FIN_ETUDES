@@ -65,7 +65,7 @@ Plus : clés dans `.env` uniquement, rôles PostgreSQL séparés (application / 
 
 **Documentation** : OpenAPI généré par FastAPI pour les API ; **Zensical** (variante `classic`, migrée depuis Material for MkDocs en fin de vie, #35, PR #60) pour la doc projet, publiée sur GitHub Pages par la CI (https://timdazayous.github.io/Projet_Simplon_FIN_ETUDES/). Build : `uv run --group docs zensical build --clean --strict`. La configuration reste dans `mkdocs.yml` : toute nouvelle page de `docs/` doit être ajoutée à sa `nav`. Repli sur Material épinglé possible (`docs/decisions/documentation-zensical.md`). Sphinx écarté (plus lourd).
 
-**Outil de ticketing** : **GLPI 11.0.11** en Docker (`infra/glpi/`, tags épinglés `glpi/glpi:11.0.11` et `mariadb:10.11.19`, ports locaux 8082 et 3307, procédure dans `docs/glpi.md`). GLPI 12 sorti le 2026-10-18 : réévaluation suivie dans #24. Il fournit les sources API REST (API v2, OAuth2) et SQL direct. Zammad écarté (Elasticsearch, 4 Go de RAM minimum, orientation support client). Voir `docs/decisions/outil-ticketing.md`.
+**Outil de ticketing** : **GLPI 11.0.14** en Docker (`infra/glpi/`, tags épinglés `glpi/glpi:11.0.14` (et son empreinte) et `mariadb:10.11.19`, ports locaux 8082 et 3307, procédure dans `docs/glpi.md`). GLPI 12 sorti le 2026-10-18 : réévaluation suivie dans #24. Il fournit les sources API REST (API v2, OAuth2) et SQL direct. Zammad écarté (Elasticsearch, 4 Go de RAM minimum, orientation support client). Voir `docs/decisions/outil-ticketing.md`.
 
 **Taxonomie** : 12 catégories, 3 types (incident, demande de service, information), 4 priorités, 6 équipes déduites par règles de routage. Référence unique : `config/taxonomy.yaml` ; docs : `docs/taxonomie.md`, `docs/conception-tri.md`.
 
