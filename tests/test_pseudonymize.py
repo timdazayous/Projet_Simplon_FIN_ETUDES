@@ -108,6 +108,61 @@ def test_sensitive_values_disappear(pseudo: Pseudonymizer, text: str, forbidden:
     assert sum(result.counts.values()) >= 1
 
 
+# The sentence of src/data/templates.py that was wrongly masked (Issue #120).
+RESET_SENTENCE = (
+    "Pouvez-vous réinitialiser le mot de passe de [NAME] ? Il est en déplacement et ne peut "
+    "pas le faire lui-même."
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        RESET_SENTENCE,
+        "Vous avez changé mon mot de passe ! Il est impossible de me connecter.",
+    ],
+)
+def test_a_secret_label_does_not_reach_the_next_sentence(pseudo: Pseudonymizer, text: str) -> None:
+    result = pseudo.mask_text(text)
+    assert result.text == text
+    assert result.counts["secret"] == 0
+
+
+@pytest.mark.parametrize(
+    ("text", "secret"),
+    [
+        ("Mon mot de passe est Ab?cd!ef9, merci", "Ab?cd!ef9"),
+        ("password: !Zx9?hunter", "!Zx9?hunter"),
+        ("mdp=?!secret!?", "?!secret!?"),
+        ("Mot de passe ? : hunter2", "hunter2"),
+        ("Mot de passe oublié ! = hunter2", "hunter2"),
+        ("mot de passe : [PASSWORD]Zx9", "[PASSWORD]Zx9"),
+        ("mot de passe : [PASSWORD].Zx9", "[PASSWORD].Zx9"),
+    ],
+)
+def test_secrets_with_or_after_punctuation_are_masked_entirely(
+    pseudo: Pseudonymizer, text: str, secret: str
+) -> None:
+    result = pseudo.mask_text(text)
+    assert result.text == text.replace(secret, "[PASSWORD]")
+    assert result.counts["secret"] == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Mon mot de passe est [PASSWORD]",
+        "La clé fournie par l'éditeur est [PASSWORD].",
+        "token=[PASSWORD], merci",
+        "Est-ce que le mot de passe est [PASSWORD]?",
+    ],
+)
+def test_an_existing_tag_is_left_in_place_and_not_counted(pseudo: Pseudonymizer, text: str) -> None:
+    result = pseudo.mask_text(text)
+    assert result.text == text
+    assert result.counts["secret"] == 0
+
+
 def test_known_names_are_masked_whatever_the_case_and_the_part(pseudo: Pseudonymizer) -> None:
     text = (
         "Bonjour, ici CAMILLE vaudrelle. Le poste de Camille est lent. Cordialement, C. Vaudrelle"
