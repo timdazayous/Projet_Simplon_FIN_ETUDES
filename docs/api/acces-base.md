@@ -6,7 +6,7 @@ Cette page décrit le **second moyen d'accès aux données** : lire directement 
 
 | Question | Réponse |
 |---|---|
-| Que peut-il faire ? | Lire (`SELECT`) 31 des 34 tables (pour `utilisateur`, toutes les colonnes sauf le haché du mot de passe) |
+| Que peut-il faire ? | Lire (`SELECT`) 32 des 35 tables (pour `utilisateur`, toutes les colonnes sauf le haché du mot de passe) |
 | Que ne peut-il pas faire ? | Écrire, supprimer, créer ou modifier quoi que ce soit (`INSERT`, `UPDATE`, `DELETE`, `CREATE`, `DROP` refusés) |
 | Quelles tables lui sont **invisibles** ? | `identite_demandeur` (noms, courriels, téléphones chiffrés), `evenement_original` (messages d'origine chiffrés), `jeton_rafraichissement` (sessions de l'API) |
 | Quelle colonne lui est invisible ? | `utilisateur.mot_de_passe_hache` : `SELECT *` sur `utilisateur` échoue, il faut nommer les autres colonnes |

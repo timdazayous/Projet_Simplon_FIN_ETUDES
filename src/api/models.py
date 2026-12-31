@@ -26,6 +26,7 @@ from sqlalchemy import (
     Uuid,
     func,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 ROLE_CLIENT = "client"
@@ -67,6 +68,7 @@ class Utilisateur(Base):
     mot_de_passe_hache: Mapped[str] = mapped_column(Text)
     role: Mapped[str] = mapped_column(Text)
     actif: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    doit_changer_mot_de_passe: Mapped[bool] = mapped_column(Boolean, server_default="false")
     date_desactivation: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     derniere_connexion: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     code_equipe: Mapped[str | None] = mapped_column(ForeignKey("equipe.code"))
@@ -95,6 +97,19 @@ class JournalAccesIdentite(Base):
     date: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     id_utilisateur: Mapped[int] = mapped_column(ForeignKey("utilisateur.id_utilisateur"))
     id_demandeur: Mapped[int] = mapped_column(ForeignKey("demandeur.id_demandeur"))
+
+
+class JournalAdministration(Base):
+    """Une ligne par action sur un compte : noms des champs, jamais leurs valeurs (Issue #114)."""
+
+    __tablename__ = "journal_administration"
+
+    id_action: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    date: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    action: Mapped[str] = mapped_column(Text)
+    champs: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    id_auteur: Mapped[int] = mapped_column(ForeignKey("utilisateur.id_utilisateur"))
+    id_compte: Mapped[int] = mapped_column(ForeignKey("utilisateur.id_utilisateur"))
 
 
 # ----------------------------------------------------------------------- référentiels (Issue #87)

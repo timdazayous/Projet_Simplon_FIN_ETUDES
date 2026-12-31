@@ -60,7 +60,7 @@ Les audits automatiques entreront dans la CI de l'application (phase 4). Les tes
 | US-11 | Lecture journalisée d'une identité | Responsable | Must | **Fait** | #86, #87 |
 | US-12 | Connexion et session | Tous | Must | API faite, écran à faire | #100 |
 | US-13 | Un client ne voit que ses tickets | Client | Should | **Fait** (API) | #86, #87 |
-| US-14 | Administration des comptes | Administrateur | Should | Création par script faite, écran à faire | #106 |
+| US-14 | Administration des comptes | Administrateur | Should | API faite, écran à faire | #106 |
 | US-15 | Données de référence sur un ticket | Technicien | Should | API faite, écran à faire | #101 |
 
 ## A. Tri automatique
@@ -370,7 +370,7 @@ Scénario : ticket d'une autre entreprise
 
 **En tant qu'**administrateur, **je veux** créer, modifier et désactiver les comptes et leur rôle depuis l'interface, **afin de** contrôler qui accède à l'application sans passer par la ligne de commande.
 
-**Contexte** : aujourd'hui, un compte se crée seulement avec `scripts/create_user.py` (#86), qui demande un accès au serveur et au `.env`. Le script reste utile pour créer le **premier** compte administrateur, à l'installation. L'écran demande des endpoints d'écriture, réservés au rôle administrateur (l'API de données est en lecture seule).
+**Contexte** : `scripts/create_user.py` (#86) demande un accès au serveur et au `.env` ; il reste utile pour créer le **premier** compte administrateur, à l'installation. Les endpoints d'écriture, réservés au rôle administrateur, sont faits (#114, voir les [spécifications de l'API](../api/specifications.md#administration-des-comptes)) ; l'écran reste à faire (#106).
 
 ```gherkin
 Scénario : créer un compte technicien

@@ -1,6 +1,6 @@
 """Purge RGPD des données personnelles, à lancer une fois par mois (Issue #76).
 
-Six règles, issues des « Règles de gestion » de docs/donnees/modele-donnees.md :
+Sept règles, issues des « Règles de gestion » de docs/donnees/modele-donnees.md :
 
 1. l'identité d'un demandeur est supprimée 3 ans après son dernier ticket (le demandeur, son
    pseudonyme et ses tickets restent, pour les statistiques) ;
@@ -9,7 +9,8 @@ Six règles, issues des « Règles de gestion » de docs/donnees/modele-donnees.
 4. un compte utilisateur désactivé depuis plus d'un an est anonymisé (« Utilisateur supprimé
    n° X ») : les décisions restent rattachées au compte anonyme ;
 5. un jeton de rafraîchissement expiré depuis plus de 30 jours est supprimé (Issue #86) ;
-6. une ligne du journal des accès aux identités de plus d'un an est supprimée (Issue #86).
+6. une ligne du journal des accès aux identités de plus d'un an est supprimée (Issue #86) ;
+7. une ligne du journal d'administration des comptes de plus d'un an est supprimée (Issue #114).
 
 Un ticket « résolu » mais jamais clos est considéré comme clos pour la purge, N jours après sa
 résolution (``RESOLVED_GRACE_DAYS``, Issue #80) : le ticket n'est pas modifié, seule la purge
@@ -91,6 +92,12 @@ _ACCESS_LOG_FILTER = """
     WHERE a.date < %(now)s::timestamptz - interval '1 year'
 """
 
+# Même durée que le journal des accès aux identités
+_ADMIN_LOG_FILTER = """
+    FROM journal_administration g
+    WHERE g.date < %(now)s::timestamptz - interval '1 year'
+"""
+
 # (compteur, filtre, instruction de purge). Chaque instruction réutilise le même filtre que le
 # comptage du mode --dry-run : ce que l'on annonce est exactement ce que l'on modifie.
 _RULES = (
@@ -125,6 +132,11 @@ _RULES = (
         "acces_identite_supprimes",
         _ACCESS_LOG_FILTER,
         "DELETE FROM journal_acces_identite WHERE id_acces IN (SELECT a.id_acces {filter})",
+    ),
+    (
+        "actions_administration_supprimees",
+        _ADMIN_LOG_FILTER,
+        "DELETE FROM journal_administration WHERE id_action IN (SELECT g.id_action {filter})",
     ),
 )
 

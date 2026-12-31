@@ -20,6 +20,7 @@ from sqlalchemy import Engine
 from src.api.config import Settings, get_settings
 from src.api.database import engine_from_settings, make_session_factory
 from src.api.routers import (
+    admin,
     auth,
     clients,
     demandeurs,
@@ -50,22 +51,28 @@ API de données du projet de triage IA des tickets d'un MSP.
 | `client` | Uniquement les données de **son** entreprise |
 | `technicien` | Toutes les entreprises, sans les identités des demandeurs |
 | `responsable` | Comme le technicien, plus les identités (chaque lecture est journalisée) |
-| `administrateur` | Tous les droits |
+| `administrateur` | Tous les droits, dont l'**administration des comptes** |
+
+Un compte créé par l'API a un **mot de passe provisoire** : tant qu'il n'est pas changé
+(`POST /api/v1/auth/mot-de-passe`), toute autre route protégée et le renouvellement du jeton
+répondent `403`.
 
 Réponses d'erreur : `401` jeton absent, invalide ou expiré ; `403` droits insuffisants ;
 `404` objet absent **ou d'une autre entreprise que celle du compte client** (même réponse) ;
-`422` paramètre invalide ; `429` trop de tentatives de connexion (5 par minute et par adresse IP).
+`409` conflit (courriel déjà utilisé, dernier administrateur) ; `422` paramètre invalide ;
+`429` trop de tentatives de connexion (5 par minute et par adresse IP).
 
 ## Données
 
-API en **lecture seule**. Listes paginées (`page`, `page_size` de 100 au plus, une demande plus
-grande étant ramenée à 100 avec l'en-tête `X-Page-Size-Adjusted` ; réponse
-`{items, total, page, page_size, pages}`). Statistiques calculées par la base, sur une période
-de 1 100 jours au plus par défaut (variable `STATS_MAX_PERIOD_DAYS`). Les textes (`objet`,
-`contenu`) sont ceux déjà masqués à l'import ; aucune réponse ne contient de haché, de
-pseudonyme ni de valeur chiffrée. L'identité d'un demandeur n'est lisible que par les rôles
-`responsable` et `administrateur`, et chaque lecture est journalisée. Aucune inscription
-publique : les comptes sont créés par un administrateur.
+API en **lecture seule** pour les données métier ; seuls les comptes s'écrivent, par les routes
+d'administration (pas de `DELETE` : un compte se désactive). Listes paginées (`page`, `page_size`
+de 100 au plus, une demande plus grande étant ramenée à 100 avec l'en-tête `X-Page-Size-Adjusted`
+; réponse `{items, total, page, page_size, pages}`). Statistiques calculées par la base, sur une
+période de 1 100 jours au plus par défaut (variable `STATS_MAX_PERIOD_DAYS`). Les textes (`objet`,
+`contenu`) sont ceux déjà masqués à l'import ; aucune réponse ne contient de haché, de pseudonyme
+ni de valeur chiffrée. L'identité d'un demandeur n'est lisible que par les rôles `responsable` et
+`administrateur`, et chaque lecture est journalisée. Aucune inscription publique : les comptes
+sont créés par un administrateur, et chaque action sur un compte est journalisée.
 """
 
 LOGGER = logging.getLogger("triage.api")
@@ -89,7 +96,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app = FastAPI(
         title="API de données — Triage IA des tickets MSP",
         description=DESCRIPTION,
-        version="0.2.0",
+        version="0.3.0",
         docs_url="/docs" if settings.api_docs_enabled else None,
         redoc_url=None,
         openapi_url="/openapi.json" if settings.api_docs_enabled else None,
@@ -121,7 +128,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         CORSMiddleware,
         allow_origins=[settings.api_cors_origin],
         allow_credentials=False,  # jetons dans l'en-tête Authorization, pas de cookie
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PATCH"],
         allow_headers=["Authorization", "Content-Type"],
     )
 
@@ -144,6 +151,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         referentiels.router,
         statistiques.router,
         demandeurs.router,
+        admin.router,
     ):
         app.include_router(data_router, prefix=API_PREFIX)
     return app

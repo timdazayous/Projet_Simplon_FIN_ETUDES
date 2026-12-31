@@ -1,7 +1,7 @@
 """Création des rôles et du schéma PostgreSQL à partir des scripts de ``sql/schema/``.
 
 Ordre : ``000_roles.sql`` (administrateur) puis les mots de passe, les **migrations**
-(``001_init.sql``, ``003_...`` à ``006_...``, sous le rôle ``triage_owner``,
+(``001_init.sql``, ``003_...`` à ``007_...``, sous le rôle ``triage_owner``,
 propriétaire des tables), enfin ``002_grants.sql`` (les droits), rejoué à chaque exécution.
 Chaque migration n'est jouée qu'une fois : la table ``migration_jouee`` garde la liste de celles
 déjà appliquées. Les mots de passe ne sont jamais dans le SQL versionné : ils sont posés ici, à
@@ -17,8 +17,9 @@ from pathlib import Path
 from psycopg2 import sql
 
 SCHEMA_DIR = Path(__file__).resolve().parents[2] / "sql" / "schema"
-# 31 tables du modèle initial, plus migration_jouee, plus les 2 tables de la migration 004
-EXPECTED_TABLES = 34
+# 31 tables du modèle initial, plus migration_jouee, les 2 tables de la migration 004
+# et le journal d'administration (migration 007)
+EXPECTED_TABLES = 35
 ROLES_FILE = "000_roles.sql"
 GRANTS_FILE = "002_grants.sql"
 INITIAL_MIGRATION = "001_init.sql"

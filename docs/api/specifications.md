@@ -2,7 +2,7 @@
 
 Cette page fixe **ce que l'API REST renvoie**, avant son écriture (Issue #87, compétence C5 du bloc E1). Le code la suit, et les tests vérifient chaque ligne : données renvoyées, filtres, rôles autorisés, codes de réponse. Le schéma OpenAPI complet, généré par FastAPI, est publié avec ce site : [openapi.json](openapi.json). L'accès direct à la base est décrit dans [Accès direct à la base](acces-base.md).
 
-**Périmètre décidé le 1ᵉʳ décembre 2026** : l'API est en **lecture seule**. Elle expose quatre familles de données : les tickets (et leurs événements), les clients, les référentiels et les statistiques, plus l'identité des demandeurs sous contrôle strict. L'authentification et les rôles sont décrits dans [la page du socle](index.md).
+**Périmètre décidé le 1ᵉʳ décembre 2026** : l'API est en **lecture seule** pour les données métier ; les seules écritures sont celles des [comptes](#administration-des-comptes) (Issue #114). Elle expose quatre familles de données : les tickets (et leurs événements), les clients, les référentiels et les statistiques, plus l'identité des demandeurs sous contrôle strict. L'authentification et les rôles sont décrits dans [la page du socle](index.md).
 
 ## Règles communes
 
@@ -167,6 +167,36 @@ L'identité est stockée **chiffrée** (AES-GCM, clé hors de la base). L'API la
 - **Journal des accès** : chaque lecture réussie ajoute une ligne à `journal_acces_identite` (qui, quand, quel demandeur ; **jamais la valeur lue**). L'écriture du journal et la lecture sont validées ensemble : pas de lecture sans trace.
 - Réponses : 200, 401, 403 (technicien ou client), 404 (demandeur inconnu ou identité déjà purgée), 503 (clé de déchiffrement absente de la configuration).
 - Les identités sont fictives en développement ; en production, ce sont des données personnelles : voir le [registre des traitements](../rgpd/registre-traitements.md).
+
+## Administration des comptes
+
+Partie API de l'[US-14](../specifications/user-stories.md#us-14-administration-des-comptes) (Issue #114). Toutes ces routes sont réservées au rôle **`administrateur`** : `401` sans jeton valide, `403` pour un `client`, un `technicien` ou un `responsable`.
+
+| Méthode et chemin | Effet | Réponses |
+|---|---|---|
+| `GET /api/v1/admin/utilisateurs` | Liste paginée des comptes, par identifiant | 200, 401, 403, 422 |
+| `GET /api/v1/admin/utilisateurs/{id}` | Détail d'un compte | 200, 401, 403, 404, 422 |
+| `POST /api/v1/admin/utilisateurs` | Créer un compte avec un mot de passe provisoire | 201, 401, 403, 409, 422 |
+| `PATCH /api/v1/admin/utilisateurs/{id}` | Modifier `nom_affiche`, `role`, `code_equipe` ou `id_client` | 200, 401, 403, 404, 409, 422 |
+| `POST /api/v1/admin/utilisateurs/{id}/desactivation` | Désactiver le compte et révoquer ses sessions | 200, 401, 403, 404, 409, 422 |
+
+Et, pour tous les rôles : `POST /api/v1/auth/mot-de-passe` (`mot_de_passe_actuel`, `nouveau_mot_de_passe` de 12 à 256 caractères) : 204, 401, 422, 429.
+
+**Champs d'un compte renvoyés** : `id_utilisateur`, `courriel_pro`, `nom_affiche`, `role`, `actif`, `doit_changer_mot_de_passe`, `date_desactivation`, `derniere_connexion`, `id_client`, `code_equipe`. Jamais le haché. La réponse de création ajoute `mot_de_passe_provisoire`, **une seule fois**.
+
+**Règles** :
+
+- `id_client` est obligatoire pour le rôle `client` et interdit sinon ; `code_equipe` n'est permis qu'à un `technicien`. Une combinaison invalide, une entreprise ou une équipe inconnue répondent `422` avec la raison.
+- `PATCH` ne change que les champs envoyés. **Tout autre champ est refusé** (`422`), y compris `actif`, `courriel_pro` et `id_utilisateur`. En quittant le rôle `client` ou `technicien`, envoyer `id_client` ou `code_equipe` à `null`.
+- Un courriel déjà utilisé, quelle que soit sa casse, répond `409`.
+- Le **dernier administrateur actif** ne peut ni se désactiver ni perdre son rôle (`409`).
+- Un compte anonymisé par la purge ne peut plus être modifié (`409`) : lui redonner un nom y remettrait une donnée personnelle.
+- La désactivation est rejouable : la date de désactivation, point de départ de la purge, ne change pas.
+- Un changement de rôle ou d'entreprise s'applique dès la requête suivante, même avec un jeton déjà émis.
+
+**Pas de `DELETE`** : un compte ne se supprime pas. Il se désactive, puis la [purge RGPD](../donnees/modele-donnees.md#purge-rgpd) l'anonymise un an après. Le supprimer casserait la trace de ses décisions et de ses actions, que les clés étrangères protègent.
+
+**Journal d'administration** : chaque création, modification, désactivation et changement de mot de passe ajoute une ligne à `journal_administration` (quand, `id_auteur`, `id_compte`, action, **noms** des champs), dans la même transaction que le changement. Aucune valeur n'y est écrite : ni courriel ni mot de passe. Une ligne est supprimée après 1 an, comme celles du journal des accès aux identités. Ce journal se lit par l'[accès direct](acces-base.md) ; aucune route ne l'expose. Les comptes créés par les scripts sur le serveur n'y figurent pas.
 
 ## Exemples
 

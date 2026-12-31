@@ -90,6 +90,22 @@ def revoke_family(db: Session, family: uuid.UUID, now: datetime) -> None:
     )
 
 
+def revoke_user_sessions(db: Session, user_id: int, now: datetime) -> None:
+    """Révoque toutes les sessions d'un compte (désactivation, changement de mot de passe)."""
+    db.execute(
+        update(JetonRafraichissement)
+        .where(
+            JetonRafraichissement.id_utilisateur == user_id,
+            JetonRafraichissement.date_revocation.is_(None),
+        )
+        .values(date_revocation=now)
+    )
+
+
+class PasswordChangeRequiredError(Exception):
+    """Le compte a encore son mot de passe provisoire : pas de renouvellement."""
+
+
 def _read_refresh_claims(settings: Settings, token: str) -> tuple[dict, uuid.UUID]:
     claims = decode_token(token, settings.api_secret_key.get_secret_value(), TYPE_REFRESH)
     try:
@@ -133,6 +149,8 @@ def rotate(db: Session, settings: Settings, token: str) -> TokenPair:
         revoke_family(db, family, now)
         db.commit()
         raise InvalidTokenError
+    if user.doit_changer_mot_de_passe:
+        raise PasswordChangeRequiredError  # le jeton n'est pas consommé
 
     stored.date_utilisation = now
     pair = _issue(db, settings, user, family, now)

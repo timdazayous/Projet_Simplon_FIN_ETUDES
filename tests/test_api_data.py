@@ -1038,7 +1038,8 @@ def test_openapi_documents_every_data_route(client):
     data_operations = [
         (method, path, operation)
         for path, methods in spec["paths"].items()
-        if not path.startswith((f"{PREFIX}/auth", f"{PREFIX}/health"))
+        # les routes d'administration ont leurs propres tests (tests/test_api_admin.py)
+        if not path.startswith((f"{PREFIX}/auth", f"{PREFIX}/health", f"{PREFIX}/admin"))
         for method, operation in methods.items()
     ]
     assert len(data_operations) == len(ALL_ROUTES)  # une opération documentée par route prévue
