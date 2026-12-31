@@ -1,0 +1,287 @@
+# Jeu B du benchmark des services LLM (Issue #130) : 30 messages liés à un ticket ouvert.
+#
+# Tout est inventé : aucun client, aucune personne, aucun mot de passe réel.
+#
+# À REMPLIR PAR LE DÉVELOPPEUR, sans regarder la réponse d'un modèle :
+#   expected_priority : la priorité que tu donnerais au ticket APRÈS avoir lu le message
+#                       (P1 critique, P2 haute, P3 moyenne, P4 basse).
+#                       Si le message ne change rien, recopie current_priority.
+#   expected_deadline : l'échéance donnée par le client, au format AAAA-MM-JJ
+#                       (ou "AAAA-MM-JJ HH:MM" si une heure est précisée).
+#                       Écris "none" s'il n'y en a pas.
+#   comment           : facultatif, quand tu hésites.
+#
+# received_at est la date de réception : « demain » se calcule à partir d'elle.
+
+version: 1
+
+messages:
+  - id: B01
+    ticket: "Imprimante du service comptabilité hors ligne"
+    current_priority: P3
+    received_at: "2027-01-11 09:12"  # lundi
+    message: "Bonjour, on doit imprimer les bulletins de paie demain matin avant 10 h et c'est la seule imprimante qui accepte ce papier. Vous pensez pouvoir passer aujourd'hui ?"
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B02
+    ticket: "Demande d'un second écran"
+    current_priority: P4
+    received_at: "2027-01-11 10:40"  # lundi
+    message: "Bonjour, avez-vous une idée du délai pour l'écran ? Rien de pressé, c'est juste pour m'organiser. Merci !"
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B03
+    ticket: "Lenteurs sur le logiciel de gestion"
+    current_priority: P3
+    received_at: "2027-01-11 14:05"  # lundi
+    message: "Ça empire. Depuis midi plus personne n'arrive à ouvrir une commande, les douze commerciaux sont à l'arrêt et le téléphone n'arrête pas de sonner."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B04
+    ticket: "Renouvellement du certificat du site web"
+    current_priority: P4
+    received_at: "2027-01-12 08:55"  # mardi
+    message: "Je viens de voir que le certificat expire vendredi. Après cette date, nos clients ne pourront plus payer en ligne, c'est bien ça ?"
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B05
+    ticket: "Installation d'un logiciel de dessin"
+    current_priority: P4
+    received_at: "2027-01-12 09:30"  # mardi
+    message: "URGENT !!! Merci de faire le nécessaire rapidement pour mon logiciel, ça fait déjà deux jours que j'attends !!!"
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B06
+    ticket: "Sauvegarde en échec sur le serveur de fichiers"
+    current_priority: P3
+    received_at: "2027-01-12 11:20"  # mardi
+    message: "Pour info, on remplace les disques de ce serveur jeudi matin. J'imagine qu'il vaut mieux avoir une sauvegarde valide avant ?"
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B07
+    ticket: "Connexion VPN instable pour un utilisateur"
+    current_priority: P3
+    received_at: "2027-01-12 15:48"  # mardi
+    message: "Bonjour, finalement ça remarche depuis ce matin, je n'ai rien touché. On peut laisser le ticket ouvert quelques jours pour voir ?"
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B08
+    ticket: "Mot de passe de messagerie oublié"
+    current_priority: P3
+    received_at: "2027-01-13 08:15"  # mercredi
+    message: "bonjour mon mot de passe ne marche pas c'est urgent je suis en rendez vous client à 9h et tout est dans mes mails"
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B09
+    ticket: "Création d'un compte pour une nouvelle salariée"
+    current_priority: P4
+    received_at: "2027-01-13 10:02"  # mercredi
+    message: "Petit changement : elle arrive finalement lundi prochain et non le 1er février. Il lui faudra la messagerie et le logiciel de paie dès le premier jour."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B10
+    ticket: "Courriel suspect reçu par un utilisateur"
+    current_priority: P3
+    received_at: "2027-01-13 11:37"  # mercredi
+    message: "Je me suis trompée tout à l'heure : ma collègue a bien cliqué sur le lien et elle a saisi son identifiant et son mot de passe sur la page."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B11
+    ticket: "Caméra du parking en panne"
+    current_priority: P4
+    received_at: "2027-01-13 16:20"  # mercredi
+    message: "Bonjour, le directeur demande un point sur ce ticket pour la réunion de vendredi. Une ligne suffit, pas besoin que ce soit réparé d'ici là."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B12
+    ticket: "Un poste sur dix ne se connecte plus au réseau"
+    current_priority: P3
+    received_at: "2027-01-14 08:41"  # jeudi
+    message: "On vient de faire le tour des bureaux. Ce n'est plus un poste, c'est tout le premier étage, y compris l'accueil et la caisse."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B13
+    ticket: "Mise à jour du logiciel de comptabilité"
+    current_priority: P4
+    received_at: "2027-01-14 09:58"  # jeudi
+    message: "Notre expert-comptable nous rappelle que la déclaration de TVA part le 19 et que l'ancienne version ne permet plus de l'envoyer."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B14
+    ticket: "Téléphone fixe d'un bureau sans tonalité"
+    current_priority: P3
+    received_at: "2027-01-14 11:11"  # jeudi
+    message: "Merci pour votre retour. J'utilise mon portable en attendant, ça va très bien comme ça. Passez quand vous serez dans le quartier."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B15
+    ticket: "Espace disque faible sur le serveur de production"
+    current_priority: P2
+    received_at: "2027-01-14 17:26"  # jeudi
+    message: "Les machines de l'atelier viennent de s'arrêter, l'écran affiche « disque plein ». L'équipe de nuit prend son poste à 21 h."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B16
+    ticket: "Partage d'un dossier avec un prestataire"
+    current_priority: P4
+    received_at: "2027-01-15 09:05"  # vendredi
+    message: "Le prestataire commence son audit lundi à la première heure. Sans accès au dossier il ne pourra rien faire, et sa journée nous est facturée."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B17
+    ticket: "Ordinateur portable lent"
+    current_priority: P4
+    received_at: "2027-01-15 10:33"  # vendredi
+    message: "Toujours aussi lent, c'est insupportable. J'en ai vraiment assez, je n'ai jamais vu un service pareil."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B18
+    ticket: "Fichiers introuvables sur le partage commun"
+    current_priority: P3
+    received_at: "2027-01-15 11:50"  # vendredi
+    message: "En regardant mieux, les fichiers sont là mais leur nom a changé, ils finissent tous par des lettres bizarres et il y a un document « LISEZMOI » dans chaque dossier."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B19
+    ticket: "Visioconférence sans son en salle de réunion"
+    current_priority: P3
+    received_at: "2027-01-15 14:14"  # vendredi
+    message: "La salle est réservée mardi à 14 h pour recevoir notre plus gros client. On n'a pas d'autre salle équipée."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B20
+    ticket: "Question sur une facture de licences"
+    current_priority: P4
+    received_at: "2027-01-18 09:22"  # lundi
+    message: "Bonjour, c'est urgent pour nous de comprendre cette ligne, mais la facture n'est à régler que fin mars, donc vous avez le temps."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B21
+    ticket: "Compte verrouillé après plusieurs essais"
+    current_priority: P3
+    received_at: "2027-01-18 10:09"  # lundi
+    message: "voici le mdp que j'utilise Tulipe2027! et il est refusé. Je dois valider les virements des salaires avant midi sinon personne n'est payé ce mois ci"
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B22
+    ticket: "Remplacement d'une borne Wi-Fi"
+    current_priority: P3
+    received_at: "2027-01-18 15:31"  # lundi
+    message: "Nous fermons les bureaux du 25 au 29 janvier. Si l'intervention pouvait se faire cette semaine-là, cela ne dérangerait personne."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B23
+    ticket: "Messagerie : un courriel non reçu"
+    current_priority: P4
+    received_at: "2027-01-19 08:37"  # mardi
+    message: "En fait plus aucun message de l'extérieur n'arrive depuis hier soir, pour toute l'entreprise. On a une réponse à un appel d'offres qui doit partir ce soir avant 18 h."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B24
+    ticket: "Ajout d'une adresse à une liste de diffusion"
+    current_priority: P4
+    received_at: "2027-01-19 11:02"  # mardi
+    message: "Vous pouvez aussi ajouter la nouvelle stagiaire à la liste ? Merci d'avance et bonne journée."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B25
+    ticket: "Serveur de test injoignable"
+    current_priority: P4
+    received_at: "2027-01-19 14:45"  # mardi
+    message: "Le serveur est complètement tombé, plus rien ne répond. Cela dit personne ne s'en sert avant la formation de mars."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B26
+    ticket: "Scanner qui n'envoie plus par courriel"
+    current_priority: P3
+    received_at: "2027-01-20 09:16"  # mercredi
+    message: "On se débrouille avec le scanner du voisin, mais il part en congé après-demain et on numérise une quarantaine d'ordonnances par jour."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B27
+    ticket: "Accès à distance pour le télétravail"
+    current_priority: P3
+    received_at: "2027-01-20 13:40"  # mercredi
+    message: "mon mot de passe est refusé c'est bloquant, je suis seule à pouvoir répondre aux appels d'urgence des patients cet après-midi"
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B28
+    ticket: "Écran d'accueil qui clignote"
+    current_priority: P4
+    received_at: "2027-01-21 10:25"  # jeudi
+    message: "Il y a une odeur de brûlé maintenant et le mur derrière l'écran est chaud. On l'a laissé allumé pour que vous puissiez voir le problème."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B29
+    ticket: "Restauration d'un dossier supprimé"
+    current_priority: P2
+    received_at: "2027-01-21 16:03"  # jeudi
+    message: "Bonne nouvelle, on a retrouvé une copie du dossier sur une clé USB. On aimerait quand même le récupérer proprement, quand vous pourrez."
+    expected_priority:
+    expected_deadline:
+    comment:
+
+  - id: B30
+    ticket: "Synchronisation du calendrier sur mobile"
+    current_priority: P4
+    received_at: "2027-01-22 08:50"  # vendredi
+    message: "Le directeur a encore raté un rendez-vous ce matin à cause de ça. Il part voir trois clients en début de semaine prochaine et ne se fie qu'à son téléphone."
+    expected_priority:
+    expected_deadline:
+    comment:
