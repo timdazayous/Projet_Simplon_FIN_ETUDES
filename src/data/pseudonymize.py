@@ -64,18 +64,82 @@ def load_key(env_file: str | Path = ".env") -> str:
 _PRIVATE_KEY_RE = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.DOTALL
 )
-# "mot de passe actuel est X", "password: X", "code d'accès que j'utilise : X", "token=X"
-# The gap between the label and the separator stops at the end of the sentence (Issue #120), so that
-# a question is not read as "label ... est <value>". "Mot de passe ? : X" (form field) is kept.
-# The value is not limited: a password may itself contain "?" or "!".
+# Secrets written in plain words (Issues #120 and #125). Four rules, from the surest to the least:
+#   1. label + separator: "mot de passe actuel est X", "password: X", "mon mdp c'est X";
+#   2. label then a value shaped like a secret, without separator: "voici le mdp Zx9!ab";
+#   3. same shape, announced in the next sentence: "mon mot de passe ? Il est Zx9!ab";
+#   4. "voici le mdp X": "voici" announces the value, masked whatever its shape.
+# There is no list of words allowed as passwords: a weak password would slip through it.
+
+# Labels of a password. "clé", "token" and "secret" are only used with a separator (rule 1):
+# without it they are too often ordinary words ("clé USB SanDisk64").
+_PASSWORD_LABEL = (
+    r"\b(?:mots?\s+de\s+passe|mdp|passwords?|passwd|pwd|passphrase"
+    r"|codes?\s+(?:d['’]acc[èe]s|pin)|cl[ée]\s+(?:wifi|d['’]api))\b"
+)
+# A quoted value is taken whole, spaces included, with what is glued to it (\"ab\"cd); otherwise
+# the value stops at a space, "," or ";".
+_QUOTED = r"(?:«[^»\n]{0,60}»|\"[^\"\n]{0,60}\"|“[^”\n]{0,60}”)"
+_VALUE = rf"(?:{_QUOTED}(?:[^\s,;.!?)\]][^\s,;]*)?|[^\s,;]+)"
+# What may stand between the label and the separator. It stops at the end of the sentence
+# (Issue #120), but the dot of "M. Durand" or of "jean.durand" does not end a sentence.
+# There must be one single way to read a dot, otherwise the search time doubles at each dot and a
+# crafted ticket ("A.B.C.D...") freezes the masking. The atomic group (?>...) forbids coming back
+# on the choice when both conditions are true.
+_INNER_DOT = (
+    r"\.(?>(?=\w)|(?<=(?<!\w)(?-i:[A-Z])\.)|(?<=\bMme\.)|(?<=\bMlle\.)"
+    r"|(?<=\b(?:Mr|Dr|Me|Pr|St)\.))"
+)
+_GAP = rf"(?:{_INNER_DOT}|[^\n.:=?!]){{0,60}}?"
+# "c'est" needs a narrower gap: "mot de passe oublié, c'est urgent" must stay readable, and
+# "urgent" matters for the priority. A comma is only accepted right after the label.
+_SHORT_GAP = rf"(?:\s*,)?(?:{_INNER_DOT}|[^\n.:=?!,;]){{0,60}}?"
+_C_EST = r"\bc(?:['’]\s*|\s+)(?:est|[ée]tait)"
+
+# Rule 1, in two patterns whose results are added up: choosing one of the two readings of
+# "mdp c'est le même : X" or "mdp c'est X, il est long" would leave X in clear.
+_LABEL_WITH_SEPARATOR = (
+    rf"(?:{_PASSWORD_LABEL}|\b(?:cl[ée](?:\s+de\s+licence)?|token|secret|api[_\s-]?key)\b)"
+)
+# "Mot de passe ? : X" (form field) is kept. The value is not limited: a password may itself
+# contain "?" or "!". "est : X" must hide X and not the ":".
 _LABELLED_SECRET_RE = re.compile(
-    r"(?P<label>\b(?:mot\s+de\s+passe|mdp|password|passwd|pwd|passphrase|code\s+d['’]acc[èe]s"
-    r"|cl[ée](?:\s+d['’]api|\s+de\s+licence|\s+wifi)?|token|secret|api[_\s-]?key)\b"
-    r"[^\n.:=?!]{0,40}?(?:(?:\s*[?!]+)?\s*[:=]\s*|\s+(?:est|is)\s+))"
-    r"(?P<value>[^\s,;]+)",
+    rf"{_LABEL_WITH_SEPARATOR}{_GAP}"
+    rf"(?:(?:(?:\s*[?!]+)?\s*(?:[:=]|->|=>|→))\s*|\s+(?:est|is)(?:\s*[:=]\s*|\s+))"
+    rf"(?P<value>{_VALUE})",
+    re.IGNORECASE,
+)
+_C_EST_SECRET_RE = re.compile(
+    rf"{_LABEL_WITH_SEPARATOR}{_SHORT_GAP}\s*{_C_EST}(?:\s*[:=]\s*|\s+)(?P<value>{_VALUE})",
+    re.IGNORECASE,
+)
+# Rule 2: the label, then up to four tokens of the same sentence ("mdp du wifi Zx9!ab").
+_PASSWORD_LABEL_RE = re.compile(_PASSWORD_LABEL, re.IGNORECASE)
+_NEXT_TOKEN_RE = re.compile(rf"\s+(?:[-–]\s+)?(?P<value>{_VALUE})[,;]?")
+_TOKENS_AFTER_LABEL = 4
+# The dot of "M. Durand" does not end the sentence in which rule 2 searches.
+_ABBREVIATION_RE = re.compile(r"(?:M|Mme|Mlle|Mr|Dr|Me|Pr|St|[A-Z])\.")
+# Rule 3: label, end of sentence or comma, then "il est", "c'est" or "le nouveau est".
+_NEXT_SENTENCE_RE = re.compile(
+    rf"{_PASSWORD_LABEL}(?:{_INNER_DOT}|[^\n.?!]){{0,60}}[.?!,;]+\s*"
+    rf"(?:(?:il|elle|[çc]a|le\s+nouveau)\s+(?:est|{_C_EST})|{_C_EST})"
+    rf"\s*[:=]?\s*(?P<value>{_VALUE})",
+    re.IGNORECASE,
+)
+# Rule 4. The value must close the sentence, or come before a comma or "pour": in "voici le code
+# d'accès que j'utilise : X" or "voici le mdp du serveur", the next word is not the password.
+_ANNOUNCED_RE = re.compile(
+    rf"\b(?:voici|voil[àa])\s+(?:(?:le|les|mon|ton|son|notre|votre|leur)\s+)?"
+    rf"(?:nouveau\s+|nouvel\s+)?{_PASSWORD_LABEL}\s+"
+    rf"(?:(?:wifi|provisoire|temporaire)\s+)?"
+    rf"(?![:=?!.\[(–-])(?P<value>{_VALUE})"
+    rf"(?:(?<=[.!?])(?=\s|$)|(?=[.!?)]{{0,5}}(?:[ \t]*(?:[,;\n]|$)|[ \t]+pour\b)))",
     re.IGNORECASE,
 )
 _TRAILING_PUNCTUATION = ".!?:)»\"'"
+_QUOTES = "«»“”\"' "
+_QUOTE_OPENINGS = ("«", '"', "“")
+_TAG_RE = re.compile(r"\[[A-Z_]+\][.!?:)»\"']*")
 _LOOSE_SECRET_RES = (
     re.compile(r"\bFAKE-[A-Z]+-[A-Za-z0-9]+\b"),  # marker of the fictitious secrets of the project
     re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"),  # API keys of several LLM providers
@@ -91,6 +155,71 @@ _PHONE_RES = (
     re.compile(r"(?<![\w+])(?:(?:\+|00)33[\s.-]?\(?0?\)?|0)[1-9](?:[\s.-]?\d{2}){4}(?!\d)"),
     re.compile(r"(?<![\w+])\+\d{1,3}(?:[\s.-]?\d{2,4}){3,5}(?!\d)"),
 )
+
+
+def _looks_like_secret(value: str) -> bool:
+    """Shape of a password, used when no separator says that a value follows.
+
+    Quoted, or at least 4 characters with a digit, a symbol or a capital inside a word. This
+    keeps "oublié", "expiré" or "Windows 11" readable, at the price of two known errors: a
+    password made of one plain word is missed, and "OneDrive" or "PC-0042" near a password
+    label are masked although they are not secrets.
+    """
+    if _TAG_RE.fullmatch(value):
+        return False
+    if value.startswith(_QUOTE_OPENINGS):
+        return value.strip(_QUOTES) not in ("", SECRET)
+    word = value.lstrip("(").rstrip(_TRAILING_PUNCTUATION)
+    # An address or a phone number keeps its own tag, given by the rules applied afterwards.
+    if _EMAIL_RE.fullmatch(word) or any(p.fullmatch(word) for p in _PHONE_RES):
+        return False
+    return len(word) >= 4 and bool(re.search(r"\d|[@#$%^&*+=!?~|<>{}\\]|[a-zà-ÿ][A-ZÀ-Þ]", word))
+
+
+def _secret_span(match: re.Match[str]) -> tuple[int, int]:
+    """Position of the value, without the brackets and the dot around it."""
+    value = match["value"]
+    start = match.start("value") + len(value) - len(value.lstrip("("))
+    return start, match.start("value") + len(value.rstrip(".:)"))
+
+
+def _separated_secret_spans(text: str) -> list[tuple[int, int]]:
+    """Secrets introduced by a separator (rule 1)."""
+    return [
+        match.span("value")
+        for pattern in (_LABELLED_SECRET_RE, _C_EST_SECRET_RE)
+        for match in pattern.finditer(text)
+        # Already masked (only the sentence punctuation may follow the tag): nothing to hide.
+        if match["value"].strip(_QUOTES).rstrip(_TRAILING_PUNCTUATION) != SECRET
+    ]
+
+
+def _unseparated_secret_spans(text: str) -> list[tuple[int, int]]:
+    """Secrets that no separator introduces (rules 2 to 4, see the comment above)."""
+    spans = []
+    for label in _PASSWORD_LABEL_RE.finditer(text):
+        position = label.end()
+        for _ in range(_TOKENS_AFTER_LABEL):
+            token = _NEXT_TOKEN_RE.match(text, position)
+            if token is None:
+                break
+            if _looks_like_secret(token["value"]):
+                spans.append(_secret_span(token))
+            ends_sentence = token[0].endswith((".", "?", "!", ";"))
+            if ends_sentence and not _ABBREVIATION_RE.fullmatch(token["value"]):
+                break
+            position = token.end()
+    spans += [
+        _secret_span(match)
+        for match in _NEXT_SENTENCE_RE.finditer(text)
+        if _looks_like_secret(match["value"])
+    ]
+    spans += [
+        _secret_span(match)
+        for match in _ANNOUNCED_RE.finditer(text)
+        if not _TAG_RE.fullmatch(match["value"])
+    ]
+    return spans
 
 
 @dataclass
@@ -135,14 +264,10 @@ class Pseudonymizer:
 
         out = replace(_PRIVATE_KEY_RE, PRIVATE_KEY, "private_key", text)
 
-        def labelled(match: re.Match[str]) -> str:
-            # Already masked (only the sentence punctuation may follow the tag): nothing to hide.
-            if match["value"].rstrip(_TRAILING_PUNCTUATION) == SECRET:
-                return match[0]
-            counts["secret"] += 1
-            return f"{match['label']}{SECRET}"
-
-        out = _LABELLED_SECRET_RE.sub(labelled, out)
+        # Two passes: the second one must not read again what the first one has masked.
+        for find_spans in (_separated_secret_spans, _unseparated_secret_spans):
+            out, number = apply_spans(out, find_spans(out), SECRET)
+            counts["secret"] += number
         for pattern in _LOOSE_SECRET_RES:
             out = replace(pattern, SECRET, "secret", out)
         out = replace(_EMAIL_RE, EMAIL, "email", out)

@@ -357,7 +357,48 @@ Le nombre de balises `[PASSWORD]` dans les textes masqués passe de 13 514 à 9 
 
 **Corpus d'entraînement** (`data/processed/corpus/`) : non abîmé. Son assemblage n'appelle pas `mask_text`. 47 textes contiennent la phrase en cause (39 en entraînement, 8 en validation) et aucun ne porte la balise à la place de « en ». Ils auraient été abîmés par un passage dans l'ancien masquage, ils ne le sont plus par le nouveau.
 
-**Limite acceptée** : un secret écrit dans la phrase suivante (« Mon mot de passe ? Il est … ») n'est plus reconnu par ce motif. Les motifs qui reconnaissent un format (clés `sk-`, jetons GitHub, JWT, longues chaînes hexadécimales, clés privées) restent actifs où que soit le secret.
+**Limite acceptée le 31 décembre, réduite depuis (voir ci-dessous)** : un secret écrit dans la phrase suivante (« Mon mot de passe ? Il est … ») n'était plus reconnu par ce motif. Les motifs qui reconnaissent un format (clés `sk-`, jetons GitHub, JWT, longues chaînes hexadécimales, clés privées) restent actifs où que soit le secret.
+
+### Mots de passe écrits en langage courant (31 décembre 2026, Issue #125)
+
+`mask_text` est la dernière protection avant l'envoi d'un texte à un service externe. Il reconnaît maintenant les tournures suivantes, de la plus sûre à la moins sûre :
+
+| Règle | Exemple (inventé) | Ce qui est masqué |
+|---|---|---|
+| Libellé puis séparateur (`:`, `=`, `->`, « est », « is », « c'est », « c'était ») | « mon mot de passe c'est X », « le mot de passe de M. Durand est X » | La valeur, quelle que soit sa forme ; entre guillemets, elle est prise en entier |
+| Libellé puis valeur ayant une forme de secret, sans séparateur (dans les 4 mots suivants) | « mdp X », « mot de passe du wifi X » | La valeur entre guillemets, ou d'au moins 4 caractères avec un chiffre, un symbole ou une majuscule au milieu |
+| Libellé, fin de phrase ou virgule, puis « il est », « c'est », « le nouveau est » | « Mon mot de passe ? Il est X » | Seulement une valeur ayant une forme de secret : « Il est en déplacement » reste intact |
+| « voici » ou « voilà » puis le libellé | « voici le mdp X » | La valeur, si elle termine la phrase ou précède une virgule ou « pour » |
+
+Quand une phrase admet deux lectures (« mon mdp c'est le même qu'avant : X »), **les deux valeurs sont masquées** : en choisir une laisserait parfois le secret en clair.
+
+Au passage, trois fuites qui n'étaient pas dans l'Issue sont corrigées : avec « est : X », c'est le « : » qui était masqué et X restait en clair ; avec « est « deux mots » », seul le guillemet ouvrant était masqué ; « mots de passe » au pluriel n'était pas reconnu.
+
+**Compromis pour « mdp X ».** Sans séparateur, rien ne distingue « mot de passe girafe » de « mot de passe oublié ». Le critère porte sur la **forme** de la valeur. *Alternative écartée* : une liste de mots courants à ne pas masquer (« oublié », « expiré »…), sans fin, et qui laisserait passer un mot de passe présent dans la liste. *Autre alternative écartée* : masquer tout mot qui suit le libellé, qui rendrait illisible « mot de passe oublié », un des motifs de ticket les plus fréquents.
+
+**Temps de calcul.** Une première écriture du motif lisait le point d'une initiale de deux façons : le temps de recherche doublait à chaque point, et un texte comme « A.B.C.D.… » bloquait le masquage (déni de service). Le point n'a plus qu'une lecture possible (groupe atomique), et un test vérifie que des textes construits pour cela sont traités rapidement.
+
+**Mesure** (même méthode que ci-dessus ; « avant » = masquage issu de #120) sur les 513 139 lignes des fichiers d’entrée, où 42 385 objets ou corps contiennent un libellé de mot de passe :
+
+| Source | Secrets comptés avant | après |
+|---|---:|---:|
+| `public_it_support` | 2 | 3 |
+| `public_support_urgency` | 5 | 5 |
+| `glpi`, `public_customer_support`, `bigdata`, générateurs | 0 | 0 |
+| **Total** | **7** | **8** |
+
+Un seul texte change (une valeur sans séparateur, avec une majuscule au milieu : peut-être un nom de produit, non vérifié car les textes ne sont pas affichés), et aucune valeur masquée auparavant ne réapparaît. La première version de la règle « voici » masquait le mot « que » de « Voici le code d'accès que j'utilise : … » 3 276 fois : la mesure l'a montré, et la condition de position l'a supprimé.
+
+!!! warning "Ce que cette mesure ne dit pas"
+    Les tickets du poste sont fictifs ou publics : ils contiennent peu de mots de passe écrits en langage courant. La mesure montre que les textes existants ne sont pas abîmés, pas que tous les mots de passe réels seraient masqués.
+
+**Limites restantes** :
+
+- un mot de passe formé d'un seul mot ordinaire sans rien pour l'annoncer (« mon mot de passe girafe ») ;
+- le même dans la phrase suivante ou après une virgule (« Mon mot de passe ? Il est girafe », « le mot de passe de M. Durand, c'est girafe ») ;
+- une valeur écrite **avant** le libellé (« Girafe42 est mon mot de passe »), ou après plus de 4 mots sans séparateur ;
+- un couple « identifiant / valeur » sans libellé de mot de passe ;
+- à l'inverse, des mots qui ne sont pas des secrets sont masqués : « Mot de passe OneDrive oublié » (majuscule au milieu), un code d'erreur ou un nom de poste proche du libellé, « mon mot de passe ne marche pas c'est urgent » (**« urgent » est perdu**, alors qu'il compte pour la priorité).
 
 ## Premier essai du 30 novembre 2026
 
@@ -420,4 +461,4 @@ La part est faible parce que les textes du générateur et des jeux publics parl
 - L'équipe d'un ticket sans catégorie, type ou priorité connus reste vide : une équipe calculée sur des valeurs manquantes serait fausse.
 - La mémoire utilisée pendant le passage complet n'a pas été mesurée, seulement la durée.
 - Le masquage des secrets prend parfois le mot qui suit « est » pour une valeur, dans la même phrase (« le mot de passe est refusé »). C'est volontaire : mieux vaut masquer trop que pas assez.
-- Il ne reconnaît pas un secret sans format particulier écrit dans la phrase qui suit son libellé (« Mon mot de passe ? Il est … »).
+- Il ne reconnaît pas un mot de passe formé d'un mot ordinaire que rien n'annonce (« mon mot de passe girafe ») : liste complète des [limites restantes](#mots-de-passe-ecrits-en-langage-courant-31-decembre-2026-issue-125).
