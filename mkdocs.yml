@@ -62,6 +62,7 @@ nav:
       - Taxonomie: taxonomie.md
   - Service IA:
       - Service LLM (Groq, Ollama): service-llm.md
+      - Benchmark des services LLM: benchmark-llm.md
   - Incidents:
       - Délai dépassé sur Ollama: incidents/2026-10-10-delai-depasse-ollama.md
   - Sources de données:

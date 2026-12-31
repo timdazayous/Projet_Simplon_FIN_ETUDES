@@ -224,3 +224,25 @@ def test_logs_contain_metadata_but_never_prompt_or_answer(caplog):
     assert "provider=groq" in logs and "429" in logs and "latency_ms" in logs
     for secret in (SECRET_PROMPT, "hunter2", "Jean Dupont", SECRET_ANSWER, "rate limited"):
         assert secret not in logs
+
+
+def test_temperature_is_only_sent_when_given():
+    sent = []
+
+    class RecordingSDK(FakeSDK):
+        def _create(self, **kwargs):
+            sent.append(kwargs)
+            return super()._create(**kwargs)
+
+    client, _ = make_client({"groq": RecordingSDK([reply(), reply()])})
+    client.complete(SECRET_PROMPT)
+    client.complete(SECRET_PROMPT, temperature=0.0)
+    assert "temperature" not in sent[0]
+    assert sent[1]["temperature"] == 0.0
+
+
+def test_final_error_keeps_the_provider_error_as_cause():
+    client, _ = make_client({"groq": FakeSDK([rate_limit()])}, max_retries=0)
+    with pytest.raises(LLMError) as raised:
+        client.complete(SECRET_PROMPT)
+    assert isinstance(raised.value.__cause__, openai.RateLimitError)
