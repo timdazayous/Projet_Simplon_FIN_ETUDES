@@ -413,6 +413,31 @@ class ProductConfig:
     max_links: int
     aliases: dict[str, list[str]]  # product -> extra written forms
     certfr: dict[str, list[str]]  # product -> product_slug values of the CERT-FR
+    # product -> beginnings of a system description, used only when its product_slug is empty
+    certfr_description: dict[str, list[str]] = field(default_factory=dict)
+
+
+def _words(text: str) -> list[str]:
+    """Folded words of a name; spaces, ``-`` and ``_`` separate them."""
+    return [word for word in re.split(r"[\s_-]+", fold(text)) if word]
+
+
+def _words_pattern(text: str) -> str:
+    return r"[\s_-]+".join(re.escape(word) for word in _words(text))
+
+
+def _description_patterns(value: Any) -> list[str]:
+    """The ``certfr_description`` of one product, refused when too general.
+
+    A single word (``exchange``, ``office``, ``windows``) or an empty text would attach the
+    advisories of other products, so at least two words are required.
+    """
+    if not isinstance(value, list):
+        raise ValueError("certfr_description doit être une liste")
+    for pattern in value:
+        if not isinstance(pattern, str) or len(_words(pattern)) < 2:
+            raise ValueError(f"motif certfr_description trop général : {pattern!r}")
+    return value
 
 
 def load_product_config(path: str | Path = DEFAULT_ALIASES_PATH) -> ProductConfig:
@@ -428,6 +453,10 @@ def load_product_config(path: str | Path = DEFAULT_ALIASES_PATH) -> ProductConfi
                 k: [str(a) for a in (v or {}).get("aliases", [])] for k, v in products.items()
             },
             certfr={k: [str(s) for s in (v or {}).get("certfr", [])] for k, v in products.items()},
+            certfr_description={
+                k: _description_patterns((v or {}).get("certfr_description", []))
+                for k, v in products.items()
+            },
         )
     except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError) as error:
         raise AggregationError(f"configuration des produits invalide : {error}") from error
@@ -475,10 +504,7 @@ class ProductIndex:
                 if len(form) >= 3:
                     names.setdefault(form, product)
         self._names = names
-        parts = [
-            r"[\s_-]+".join(re.escape(word) for word in re.split(r"[\s_-]+", name))
-            for name in sorted(names, key=lambda n: (-len(n), n))
-        ]
+        parts = [_words_pattern(name) for name in sorted(names, key=lambda n: (-len(n), n))]
         self._pattern = (
             re.compile(r"(?<![a-z0-9])(?:" + "|".join(parts) + r")(?![a-z0-9])") if parts else None
         )
@@ -489,6 +515,16 @@ class ProductIndex:
         for product, slugs in config.certfr.items():
             for slug in slugs:
                 slug_to_products[slug].append(product)
+        description_patterns = {
+            product: re.compile(
+                "(?:" + "|".join(_words_pattern(p) for p in patterns) + ")(?![a-z0-9])"
+            )
+            for product, patterns in config.certfr_description.items()
+            if patterns
+        }
+        # Unit: one (advisory, product) pair, counted once, the slug taking precedence.
+        self.advisory_by_slug = 0
+        self.advisory_by_description = 0
         self.advisories_total = 0
         for advisory in advisories:
             self.advisories_total += 1
@@ -496,12 +532,23 @@ class ProductIndex:
             reference = advisory.get("reference")
             if published is None or not reference:
                 continue
-            hit = {
-                product
-                for system in advisory.get("affected_systems") or []
-                for product in slug_to_products.get(system.get("product_slug"), [])
-            }
-            for product in sorted(hit):
+            by_slug: set[str] = set()
+            by_description: set[str] = set()
+            for system in advisory.get("affected_systems") or []:
+                slug = system.get("product_slug")
+                if slug:
+                    by_slug.update(slug_to_products.get(slug, []))
+                    continue
+                description = fold(str(system.get("description") or "")).strip()
+                by_description.update(
+                    product
+                    for product, pattern in description_patterns.items()
+                    if pattern.match(description)  # match: at the start of the description only
+                )
+            by_description -= by_slug
+            self.advisory_by_slug += len(by_slug)
+            self.advisory_by_description += len(by_description)
+            for product in sorted(by_slug | by_description):
                 self._advisories[product].append((published, reference))
                 self._advisory_rows.append(
                     {
@@ -1259,6 +1306,8 @@ def _finish_counters(
         "version_unresolved": ctx.product_counters["version_unresolved"],
         "eol_versions_in_reference": len(index.eol_rows),
         "certfr_advisories_read": index.advisories_total,
+        "advisory_by_slug": index.advisory_by_slug,
+        "advisory_by_description": index.advisory_by_description,
     }
     kinds: Counter = Counter()
     # Kinds are known from the specs: count them from the per-source kept figures.

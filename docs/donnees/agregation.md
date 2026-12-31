@@ -134,6 +134,56 @@ Les trois derniers champs sont facultatifs et servent à l'import en base ([IMPO
 
 **Avis du CERT-FR.** Les avis dont un système concerné porte l'un des `product_slug` déclarés pour le produit dans `config/product_aliases.yaml`, publiés au plus 90 jours avant le ticket et jamais après lui. Les 5 plus récents sont gardés. Les avis des produits non suivis ne sont pas dans `products.parquet`.
 
+### Quand l'identifiant du CERT-FR est vide
+
+Pour beaucoup de systèmes concernés, le CERT-FR ne remplit pas le `product_slug` : seul l'éditeur est renseigné, et le nom du produit n'est que dans le texte de description. C'est le cas de tous les systèmes Exchange et SQL Server des avis extraits (Issue #110, repérée lors de la [veille du 7 décembre](../veille/2026-12-07.md)).
+
+**Règle**, appliquée **seulement** quand le `product_slug` d'un système est vide :
+
+- les motifs sont déclarés par produit dans `config/product_aliases.yaml` (clé `certfr_description`) ;
+- la comparaison ignore les accents et les majuscules ; les espaces acceptent aussi `-` et `_` ;
+- le motif doit se trouver **au début** de la description et se terminer à une limite de mot ;
+- un motif compte au moins **deux mots** : « exchange » ou « office » seuls sont refusés au chargement de la configuration ;
+- quand le `product_slug` est renseigné, rien ne change, même s'il ne correspond à aucun produit suivi.
+
+| Produit | Motifs |
+|---|---|
+| `windows-server` | windows server |
+| `windows` | windows 10 version, windows 11 version |
+| `rhel` | red hat enterprise linux |
+| `msexchange` | microsoft exchange server, exchange server |
+| `mssqlserver` | microsoft sql server suivi de l'année (2012, 2014, 2016, 2017, 2019, 2022, 2025) |
+| `office` | microsoft office |
+| `nginx` | nginx open source |
+
+**Alternative écartée** : chercher le motif n'importe où dans la description. Cela rattacherait « pilotes Data Center Graphics pour VMware ESXi » (un pilote d'Intel) à ESXi, « Microsoft JDBC Driver pour SQL Server » au serveur SQL, ou « .NET installé sur Windows » à Windows. Les noms de tickets (`aliases`) ne sont pas réutilisés pour la même raison : ils sont volontairement courts (« veeam », « docker »).
+
+**Compteurs** : `aggregation_report.json` donne `advisory_by_slug` et `advisory_by_description`. L'unité est le **couple (avis, produit)**, soit une ligne `advisory` de `products.parquet`. Un couple trouvé par les deux méthodes est compté une seule fois, dans `advisory_by_slug`. Leur somme est donc le nombre de lignes `advisory`. Aucun texte n'est écrit.
+
+**Mesure du 25 décembre 2026**, sur le fichier des avis du poste (1 738 avis, 15 614 systèmes, dont 4 905 sans `product_slug`), sans relancer l'agrégation :
+
+| Produit | Systèmes sans identifiant rattachés | Avis rattachés avant | Avis rattachés après |
+|---|---|---|---|
+| `rhel` | 1 171 | 26 | 51 |
+| `windows` | 189 | 11 | 18 |
+| `windows-server` | 132 | 11 | 18 |
+| `office` | 91 | 11 | 20 |
+| `mssqlserver` | 70 | 0 | 8 |
+| `msexchange` | 37 | 0 | 10 |
+| `nginx` | 1 | 5 | 6 |
+| **Total** (tous produits suivis) | **1 691** (34 % des 4 905) | **237** | **304** (237 par identifiant, 67 par description) |
+
+Le total des deux dernières colonnes comprend aussi les produits que la règle ne change pas. La mesure porte sur le référentiel. L'effet sur les tickets (« avec au moins un avis récent ») ne sera connu qu'au prochain passage complet : **le jeu agrégé ne change qu'à ce moment-là**, et les chiffres du passage du 1er décembre ci-dessous restent ceux d'avant la règle.
+
+**Limites** :
+
+- **Aucun rapprochement par description** pour `ubuntu`, `debian`, `macos`, `esxi`, `proxmox-ve`, `veeam-backup-and-replication`, `fortios`, `postgresql`, `mariadb`, `mysql`, `php`, `python`, `grafana`, `docker-engine`, `nodejs` et `redis` : aucune description sans identifiant ne les désigne de façon sûre dans les avis extraits. Les quelques mentions sont des paquets ou des composants d'un autre éditeur (PHP de Synology, paquets « azl3 » et « cbl2 » de la distribution Linux de Microsoft, pilotes Intel).
+- `esxi`, `proxmox-ve`, `mariadb`, `grafana` et `redis` n'ont toujours **aucun avis**. Pour `esxi`, `mariadb`, `grafana` et `redis`, le CERT-FR a pourtant des identifiants (`vsphere-esxi`, `mariadb`, `grafana`, `redis-server`) qui ne sont pas déclarés dans la clé `certfr` : c'est un sujet à part, non traité ici.
+- Le rattachement se fait au **produit**, pas à la version : un ticket qui cite Exchange Server 2016 reçoit aussi les avis sur la version « Subscription Edition ».
+- Les avis sur Office comprennent ceux d'Office pour Mac et pour Android.
+- Un éditeur qui écrit une description autrement (nouvelle tournure, autre année de SQL Server) n'est pas rattaché : la règle préfère manquer un avis plutôt qu'en rattacher un faux.
+- L'avis CERTFR-2026-AVI-1684, à l'origine de l'Issue, n'est pas dans le fichier mesuré, extrait avant le 7 décembre : relancer `scripts/fetch_certfr.py` avant le prochain passage.
+
 **Problèmes connus de Windows.** Les problèmes non résolus de la page de la version citée (« Windows 11 » donne les pages « Windows 11, version 24H2 », etc.). Une page ne donnant que l'état du jour, ce rattachement est un instantané, sans lien avec la date du ticket. Sans version, rien n'est rattaché : tous les problèmes de Windows correspondraient.
 
 ## Nettoyage : règles, motifs et alternatives écartées
