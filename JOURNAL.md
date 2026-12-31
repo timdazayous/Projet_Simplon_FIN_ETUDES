@@ -480,3 +480,21 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 **Contexte** : la phase 2 (données, E1) est close. La soutenance, prévue en juillet 2027, pourrait avoir lieu un mois plus tôt. L'assistant proposait le 28 février pour la phase 3 (service IA et modèle, E2 et E3) ; le développeur a demandé une date plus proche.
 **Choix / Cause** : jalon au 8 février 2027, soit la fin du sprint 9 et trois sprints complets après le sprint 6.
 **Raison / Résolution** : garder du temps pour l'application, les finitions et les répétitions même si la soutenance est avancée. Alternative écartée : le 28 février, trop proche des phases suivantes. L'échéance sera revue à chaque fin de sprint selon la vélocité.
+
+## 2026-12-31 — Avis du CERT-FR rapprochés par la description (#110)
+**Type** : décision
+**Contexte** : 4 905 systèmes sur 15 614 cités par le CERT-FR n'ont pas d'identifiant de produit, dont Exchange et SQL Server. Leurs avis n'étaient jamais rattachés aux tickets.
+**Choix / Cause** : quand l'identifiant est vide, comparer le début de la description à des motifs d'au moins deux mots, déclarés dans `config/product_aliases.yaml`.
+**Raison / Résolution** : 1 691 systèmes rattachés ; les rapprochements avis-produit passent de 237 à 304. Alternatives écartées : un motif cherché n'importe où, ou la réutilisation des alias des tickets, qui créent de faux rattachements (un pilote Intel « pour VMware ESXi » relié à ESXi). Effet sur les tickets visible au prochain passage de l'agrégation (PR #121).
+
+## 2026-12-31 — « en » pris pour un mot de passe par le masquage des secrets (#120)
+**Type** : bug
+**Contexte** : en vérifiant les compteurs de l'agrégation (PR #118), 13 428 « secrets » apparaissaient dans l'historique fictif, dont aucun réel : 9 618 balises `[PASSWORD]` recomptées et 3 810 mots « en » remplacés.
+**Choix / Cause** : entre « mot de passe » et « est », l'expression acceptait 40 caractères et franchissait le « ? » : « … le mot de passe de [NAME] ? Il est en … ».
+**Raison / Résolution** : la recherche s'arrête à la fin de la phrase (sauf « ? : » d'un formulaire), et une balise existante n'est plus comptée. Mesure : 13 512 secrets comptés avant, 7 après ; seuls les 3 825 « en » ne sont plus masqués ; corpus d'entraînement non touché. Alternative écartée : une liste de mots autorisés, qui laisserait passer un mot de passe faible (PR #122). La relecture a montré que d'autres tournures ne sont pas masquées (« mon mot de passe c'est … ») : #125, à faire avant tout envoi à Groq.
+
+## 2026-12-31 — Administration des comptes : désactiver plutôt que supprimer (#114)
+**Type** : décision
+**Contexte** : partie API de l'US-14. L'API était en lecture seule ; il fallait créer, modifier et retirer des comptes, avec un accès réservé à l'administrateur.
+**Choix / Cause** : pas de `DELETE` (désactivation, sessions révoquées, puis anonymisation par la purge un an après) ; mot de passe provisoire renvoyé une fois, qui n'ouvre que son changement ; dernier administrateur protégé par verrouillage des lignes ; journal avec les noms des champs seulement, **gardé un an** (durée validée par le développeur), migration 007.
+**Raison / Résolution** : la suppression casserait la trace des décisions ; sans verrou, deux demandes simultanées pouvaient retirer les deux derniers administrateurs ; journaliser les valeurs aurait recopié des données personnelles (PR #124). Suite : #126.
