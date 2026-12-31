@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import time
 from pathlib import Path
 
 import pytest
@@ -161,6 +162,131 @@ def test_an_existing_tag_is_left_in_place_and_not_counted(pseudo: Pseudonymizer,
     result = pseudo.mask_text(text)
     assert result.text == text
     assert result.counts["secret"] == 0
+
+
+# Plain-language passwords (Issue #125). All values are invented.
+@pytest.mark.parametrize(
+    ("text", "secret"),
+    [
+        # The wordings listed in the Issue.
+        ("Bonjour, mon mot de passe c'est Girafe42, merci", "Girafe42"),
+        ("Voici le mdp Girafe42", "Girafe42"),
+        ("Mot de passe Girafe42 pour le VPN", "Girafe42"),
+        ("Le mot de passe de M. Durand est girafe", "girafe"),
+        ("Mon mot de passe ? Il est Girafe42", "Girafe42"),
+        # Close variants.
+        ("mon mot de passe c’est girafe", "girafe"),
+        ("MON MOT DE PASSE C EST girafe", "girafe"),
+        ("Mon mot de passe, c'est girafe.", "girafe."),  # the value keeps its final dot
+        ('mdp : "ab"Zz9', '"ab"Zz9'),
+        ("Voici le mdp girafe", "girafe"),
+        ("Voici le mdp girafe pour le VPN", "girafe"),
+        ("Voici mon mdp girafe, merci", "girafe"),
+        ("Voilà mon nouveau mot de passe girafe.", "girafe"),
+        ("Voici le mdp wifi girafe", "girafe"),
+        ("MDP Girafe!42", "Girafe!42"),
+        ("password Gir@fe", "Gir@fe"),
+        ("mdp du wifi GiraFe", "GiraFe"),
+        ("mdp - Girafe42", "Girafe42"),
+        ("Le mot de passe de M. Durand Girafe42", "Girafe42"),
+        ("Le mot de passe de M. Durand, c'est Girafe42", "Girafe42"),
+        ("le mot de passe (Girafe42) ne passe pas", "Girafe42"),
+        ("mdp\nGirafe42", "Girafe42"),
+        ("mdp -> girafe", "girafe"),
+        ("le mot de passe « girafe bleue » ne passe pas", "« girafe bleue »"),
+        ('mdp "girafe"', '"girafe"'),
+        ("Le mot de passe est « girafe bleue ».", "« girafe bleue »"),
+        ("Le mot de passe est : girafe", "girafe"),
+        ("Les mots de passe : girafe", "girafe"),
+        ("Le code PIN 4821 ne passe pas", "4821"),
+        ("Le mot de passe de Mme J. Martin est girafe", "girafe"),
+        ("Le mot de passe de jean.martin est girafe", "girafe"),
+        ("J'ai changé mon mot de passe. C'est Girafe42.", "Girafe42"),
+        ("Mot de passe oublié ? Le nouveau est « girafe »", "« girafe »"),
+    ],
+)
+def test_plain_language_passwords_are_masked(pseudo: Pseudonymizer, text: str, secret: str) -> None:
+    result = pseudo.mask_text(text)
+    assert result.text == text.replace(secret, "[PASSWORD]")
+    assert result.counts["secret"] == 1
+    assert pseudo.mask_text(result.text).text == result.text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Mot de passe oublié",
+        "Mot de passe expiré depuis ce matin.",
+        "Merci de réinitialiser mon mot de passe svp",
+        "Le mot de passe ne fonctionne plus",
+        "Mot de passe oublié, c'est urgent !",
+        "Mon mot de passe Windows 11 a expiré",
+        "Mon mot de passe Office 365 est-il à changer",
+        "Réinitialisation du mdp pour la compta",
+        "Voici le mot de passe du serveur, ne le perdez pas",
+        "Voici le mot de passe que vous demandiez",
+        "Voici le mdp en pièce jointe",
+        "J'ai oublié mon mot de passe. Il est en majuscules ?",
+        "Mot de passe oublié. Le poste PC-0042 reste bloqué",
+        "La clé USB SanDisk64 n'est plus reconnue",
+    ],
+)
+def test_ordinary_sentences_about_passwords_stay_readable(pseudo: Pseudonymizer, text: str) -> None:
+    result = pseudo.mask_text(text)
+    assert result.text == text
+    assert result.counts["secret"] == 0
+
+
+def test_the_word_after_an_announcement_is_not_taken_for_the_password(
+    pseudo: Pseudonymizer,
+) -> None:
+    """Sentence of src/data/templates.py: only the value after ":" is a secret."""
+    result = pseudo.mask_text("Voici le code d'accès que j'utilise : girafe.")
+    assert result.text == "Voici le code d'accès que j'utilise : [PASSWORD]"
+    assert result.counts["secret"] == 1
+
+
+@pytest.mark.parametrize(
+    "unit", ["M. ", "M.a.", "A.B.", "mot de passe M. ", "mdp , ", "mdp ? ", ")", "?!"]
+)
+def test_a_crafted_text_does_not_freeze_the_masking(pseudo: Pseudonymizer, unit: str) -> None:
+    """A badly written pattern takes a time that doubles with each repetition."""
+    start = time.perf_counter()
+    pseudo.mask_text("voici le mot de passe " + unit * 2000)
+    pseudo.mask_text("mot de passe " + unit * 2000)
+    assert time.perf_counter() - start < 5  # generous for a slow CI runner
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "mon mdp c'est girafe, il est long",
+        "mon mdp est girafe c'est noté",
+        "mdp -> girafe c'est noté",
+        "Mon mot de passe c'est le même qu'avant : girafe",
+    ],
+)
+def test_with_two_readings_both_values_are_masked(pseudo: Pseudonymizer, text: str) -> None:
+    assert "girafe" not in pseudo.mask_text(text).text
+
+
+def test_an_address_or_a_phone_after_a_label_keeps_its_own_tag(pseudo: Pseudonymizer) -> None:
+    text = "mdp jean@client.test ou +33199001234"
+    assert pseudo.mask_text(text).text == "mdp [EMAIL] ou [PHONE]"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Mon mot de passe girafe ne passe pas",  # one plain word, nothing announces it
+        "Mon mot de passe ? Il est girafe",  # next sentence, no shape of a secret
+        "Le mot de passe de M. Durand, c'est girafe",  # comma, no shape of a secret
+        "Girafe42 est mon mot de passe",  # value before the label
+    ],
+)
+def test_known_limits_are_not_masked(pseudo: Pseudonymizer, text: str) -> None:
+    """Documented in docs/donnees/agregation.md: a change here must update the documentation."""
+    assert pseudo.mask_text(text).text == text
 
 
 def test_known_names_are_masked_whatever_the_case_and_the_part(pseudo: Pseudonymizer) -> None:
