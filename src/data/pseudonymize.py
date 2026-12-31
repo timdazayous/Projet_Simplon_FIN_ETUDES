@@ -65,13 +65,17 @@ _PRIVATE_KEY_RE = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.DOTALL
 )
 # "mot de passe actuel est X", "password: X", "code d'accès que j'utilise : X", "token=X"
+# The gap between the label and the separator stops at the end of the sentence (Issue #120), so that
+# a question is not read as "label ... est <value>". "Mot de passe ? : X" (form field) is kept.
+# The value is not limited: a password may itself contain "?" or "!".
 _LABELLED_SECRET_RE = re.compile(
     r"(?P<label>\b(?:mot\s+de\s+passe|mdp|password|passwd|pwd|passphrase|code\s+d['’]acc[èe]s"
     r"|cl[ée](?:\s+d['’]api|\s+de\s+licence|\s+wifi)?|token|secret|api[_\s-]?key)\b"
-    r"[^\n.:=]{0,40}?(?:\s*[:=]\s*|\s+(?:est|is)\s+))"
+    r"[^\n.:=?!]{0,40}?(?:(?:\s*[?!]+)?\s*[:=]\s*|\s+(?:est|is)\s+))"
     r"(?P<value>[^\s,;]+)",
     re.IGNORECASE,
 )
+_TRAILING_PUNCTUATION = ".!?:)»\"'"
 _LOOSE_SECRET_RES = (
     re.compile(r"\bFAKE-[A-Z]+-[A-Za-z0-9]+\b"),  # marker of the fictitious secrets of the project
     re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"),  # API keys of several LLM providers
@@ -132,6 +136,9 @@ class Pseudonymizer:
         out = replace(_PRIVATE_KEY_RE, PRIVATE_KEY, "private_key", text)
 
         def labelled(match: re.Match[str]) -> str:
+            # Already masked (only the sentence punctuation may follow the tag): nothing to hide.
+            if match["value"].rstrip(_TRAILING_PUNCTUATION) == SECRET:
+                return match[0]
             counts["secret"] += 1
             return f"{match['label']}{SECRET}"
 

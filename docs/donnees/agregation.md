@@ -328,6 +328,37 @@ Le rapport compte aussi 13 428 « secrets » masqués dans l'historique. Vérifi
 - 9 618 sont des balises déjà présentes (`[PASSWORD]`), reconnues une seconde fois ;
 - 3 810 sont des **faux positifs** : le mot « en » est pris pour la valeur d'un secret et remplacé par `[PASSWORD]`. Le défaut abîme légèrement ces textes, mais n'expose rien.
 
+Les deux comportements sont corrigés depuis (voir ci-dessous). Les chiffres de ce passage restent ceux qui ont été produits : `tickets.parquet` et la base ne changeront qu'au prochain passage.
+
+### Correction du masquage des secrets (31 décembre 2026, Issue #120)
+
+**Cause** : entre le libellé (« mot de passe ») et « est », le motif acceptait jusqu'à 40 caractères et franchissait le point d'interrogation. Dans « … le mot de passe de [NAME] ? Il est en … », « en » passait pour un secret.
+
+**Correction** : la recherche s'arrête à la fin de la phrase (`.`, `?`, `!`). Deux précautions :
+
+- « Mot de passe ? : valeur » (champ de formulaire) reste masqué : un `?` ou un `!` suivi de `:` ou `=` ne termine pas une phrase ;
+- la valeur n'est pas limitée : un mot de passe qui contient `?` ou `!` est masqué en entier.
+
+Une balise `[PASSWORD]` déjà présente, seule ou suivie d'une ponctuation, reste en place et n'est plus comptée ; la ponctuation n'est plus effacée. *Alternative écartée* : une liste de mots courants autorisés (« en », « de »…), qui laisserait passer un mot de passe faible.
+
+**Mesure**, le 31 décembre 2026 : ancien et nouveau masquage appliqués en lecture seule aux fichiers d'entrée du poste (convention de balises puis `mask_text`, sans le détecteur de noms). La mesure porte sur toutes les lignes lues, doublons compris.
+
+| Source | Secrets comptés avant | après | dont « en » (faux positif) | dont balises déjà présentes |
+|---|---:|---:|---:|---:|
+| `bigdata` (historique) | 13 428 | 0 | 3 810 | 9 618 |
+| `synthetic_tickets` | 67 | 0 | 15 | 52 |
+| `glpi` | 10 | 0 | 0 | 10 |
+| `public_it_support` | 2 | 2 | 0 | 0 |
+| `public_support_urgency` | 5 | 5 | 0 | 0 |
+| `public_customer_support`, `synthetic_alerts` | 0 | 0 | 0 | 0 |
+| **Total** | **13 512** | **7** | **3 825** | **9 680** |
+
+Le nombre de balises `[PASSWORD]` dans les textes masqués passe de 13 514 à 9 689, soit exactement les 3 825 « en » en moins : aucune autre valeur masquée auparavant n'apparaît en clair.
+
+**Corpus d'entraînement** (`data/processed/corpus/`) : non abîmé. Son assemblage n'appelle pas `mask_text`. 47 textes contiennent la phrase en cause (39 en entraînement, 8 en validation) et aucun ne porte la balise à la place de « en ». Ils auraient été abîmés par un passage dans l'ancien masquage, ils ne le sont plus par le nouveau.
+
+**Limite acceptée** : un secret écrit dans la phrase suivante (« Mon mot de passe ? Il est … ») n'est plus reconnu par ce motif. Les motifs qui reconnaissent un format (clés `sk-`, jetons GitHub, JWT, longues chaînes hexadécimales, clés privées) restent actifs où que soit le secret.
+
 ## Premier essai du 30 novembre 2026
 
 Cet essai **partiel** (sans historique ni scraping) est conservé pour montrer la progression. Les chiffres à citer sont ceux du passage complet ci-dessus.
@@ -388,4 +419,5 @@ La part est faible parce que les textes du générateur et des jeux publics parl
 - La couverture des avis du CERT-FR dépend de la période extraite (`config/certfr.yaml`).
 - L'équipe d'un ticket sans catégorie, type ou priorité connus reste vide : une équipe calculée sur des valeurs manquantes serait fausse.
 - La mémoire utilisée pendant le passage complet n'a pas été mesurée, seulement la durée.
-- Le masquage des secrets prend parfois un mot courant pour une valeur (« en », 3 810 cas dans l'historique).
+- Le masquage des secrets prend parfois le mot qui suit « est » pour une valeur, dans la même phrase (« le mot de passe est refusé »). C'est volontaire : mieux vaut masquer trop que pas assez.
+- Il ne reconnaît pas un secret sans format particulier écrit dans la phrase qui suit son libellé (« Mon mot de passe ? Il est … »).
