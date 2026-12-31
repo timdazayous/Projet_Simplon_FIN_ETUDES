@@ -1,4 +1,5 @@
-"""Authentification : ``/api/v1/auth/token``, ``/refresh``, ``/logout`` et ``/me``."""
+"""Authentification : ``/api/v1/auth/token``, ``/refresh``, ``/logout``, ``/me`` et
+``/mot-de-passe``."""
 
 from __future__ import annotations
 
@@ -10,10 +11,23 @@ from fastapi.security import OAuth2PasswordRequestForm
 from slowapi import Limiter
 from sqlalchemy import select
 
-from src.api import sessions
-from src.api.deps import CurrentUser, DbDep, SettingsDep, unauthorized
+from src.api import accounts, sessions
+from src.api.deps import (
+    AuthenticatedUser,
+    CurrentUser,
+    DbDep,
+    SettingsDep,
+    password_change_required,
+    unauthorized,
+)
 from src.api.models import Utilisateur
-from src.api.schemas import ErrorResponse, RefreshRequest, TokenResponse, UserResponse
+from src.api.schemas import (
+    ErrorResponse,
+    PasswordChangeRequest,
+    RefreshRequest,
+    TokenResponse,
+    UserResponse,
+)
 from src.api.security import InvalidTokenError, verify_dummy, verify_password
 
 LOGGER = logging.getLogger("triage.api.auth")
@@ -66,6 +80,7 @@ def build_auth_router(limiter: Limiter, login_limit: str) -> APIRouter:
             access_token=pair.access_token,
             refresh_token=pair.refresh_token,
             expires_in=pair.expires_in,
+            doit_changer_mot_de_passe=user.doit_changer_mot_de_passe,
         )
 
     @router.post(
@@ -76,13 +91,18 @@ def build_auth_router(limiter: Limiter, login_limit: str) -> APIRouter:
             "Échange un jeton de rafraîchissement contre une nouvelle paire (rotation : l'ancien "
             "ne sert qu'une fois). Présenter un jeton déjà utilisé révoque toute la session."
         ),
-        responses={401: {"model": ErrorResponse, "description": "Jeton invalide ou réutilisé"}},
+        responses={
+            401: {"model": ErrorResponse, "description": "Jeton invalide ou réutilisé"},
+            403: {"model": ErrorResponse, "description": "Mot de passe provisoire à changer"},
+        },
     )
     def refresh(body: RefreshRequest, db: DbDep, settings: SettingsDep) -> TokenResponse:
         try:
             pair = sessions.rotate(db, settings, body.refresh_token)
         except InvalidTokenError as error:
             raise unauthorized() from error
+        except sessions.PasswordChangeRequiredError as error:
+            raise password_change_required() from error
         return TokenResponse(
             access_token=pair.access_token,
             refresh_token=pair.refresh_token,
@@ -106,9 +126,46 @@ def build_auth_router(limiter: Limiter, login_limit: str) -> APIRouter:
         "/me",
         response_model=UserResponse,
         summary="Compte connecté",
-        responses={401: {"model": ErrorResponse, "description": "Jeton absent ou invalide"}},
+        responses={
+            401: {"model": ErrorResponse, "description": "Jeton absent ou invalide"},
+            403: {"model": ErrorResponse, "description": "Mot de passe provisoire à changer"},
+        },
     )
     def me(user: CurrentUser) -> Utilisateur:
         return user
+
+    @router.post(
+        "/mot-de-passe",
+        status_code=status.HTTP_204_NO_CONTENT,
+        summary="Changer son mot de passe",
+        description=(
+            "Pour le compte connecté, quel que soit son rôle ; seule route ouverte avec un mot "
+            "de passe provisoire. Le mot de passe actuel est exigé, le nouveau fait 12 à 256 "
+            "caractères et doit être différent. Toutes les sessions du compte sont révoquées : "
+            "se reconnecter avec le nouveau mot de passe. Limité par adresse IP."
+        ),
+        responses={
+            401: {"model": ErrorResponse, "description": "Jeton absent ou invalide"},
+            422: {"description": "Mot de passe actuel incorrect ou nouveau refusé"},
+            429: {"model": ErrorResponse, "description": "Trop de tentatives"},
+        },
+    )
+    @limiter.limit(login_limit)
+    def change_password(
+        request: Request,  # exigé par slowapi
+        body: PasswordChangeRequest,
+        user: AuthenticatedUser,
+        db: DbDep,
+    ) -> None:
+        try:
+            accounts.change_password(
+                db,
+                user.id_utilisateur,
+                body.mot_de_passe_actuel.get_secret_value(),
+                body.nouveau_mot_de_passe.get_secret_value(),
+            )
+        except accounts.AccountError as error:
+            LOGGER.warning("changement de mot de passe refusé : compte %s", user.id_utilisateur)
+            raise HTTPException(422, detail=str(error)) from None
 
     return router

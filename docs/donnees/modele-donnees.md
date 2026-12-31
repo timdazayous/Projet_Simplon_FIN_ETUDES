@@ -237,23 +237,29 @@ Ce schéma ajoute les comptes **client** (comme le profil Self-Service de GLPI),
 ```mermaid
 flowchart LR
     accTitle: MCD, schéma 6, comptes, sessions et accès aux identités
-    accDescr: Client, utilisateur, demandeur, jeton de rafraîchissement et accès à une identité, reliés par les associations 31 à 34. Description complète dans le texte qui suit le schéma.
+    accDescr: Client, utilisateur, demandeur, jeton de rafraîchissement, accès à une identité et action d'administration, reliés par les associations 31 à 36. Description complète dans le texte qui suit le schéma.
 
     CLIENT["<b>CLIENT</b><br/>(voir schéma 1)"]
     DEMANDEUR["<b>DEMANDEUR</b><br/>(voir schéma 1)"]
-    UTILISATEUR["<b>UTILISATEUR</b><br/>(voir schéma 2)<br/>role : client, technicien,<br/>responsable, administrateur"]
+    UTILISATEUR["<b>UTILISATEUR</b><br/>(voir schéma 2)<br/>role : client, technicien,<br/>responsable, administrateur<br/>doit_changer_mot_de_passe"]
     JETON["<b>JETON DE RAFRAÎCHISSEMENT</b><br/><u>id_jeton</u><br/>jti_hache<br/>id_famille<br/>date_emission<br/>date_expiration<br/>date_utilisation<br/>date_revocation"]
     ACCES["<b>ACCÈS À UNE IDENTITÉ</b><br/><u>id_acces</u><br/>date"]
+
+    ACTION["<b>ACTION D'ADMINISTRATION</b><br/><u>id_action</u><br/>date<br/>action<br/>champs"]
 
     A31(["31. est le compte de"])
     A32(["32. ouvre"])
     A33(["33. effectue"])
     A34(["34. porte sur"])
+    A35(["35. fait"])
+    A36(["36. concerne"])
 
     CLIENT ---|"0,n"| A31 ---|"0,1"| UTILISATEUR
     UTILISATEUR ---|"0,n"| A32 ---|"1,1"| JETON
     UTILISATEUR ---|"0,n"| A33 ---|"1,1"| ACCES
     DEMANDEUR ---|"0,n"| A34 ---|"1,1"| ACCES
+    UTILISATEUR ---|"0,n"| A35 ---|"1,1"| ACTION
+    UTILISATEUR ---|"0,n"| A36 ---|"1,1"| ACTION
 ```
 
 **Description du schéma 6.**
@@ -261,6 +267,7 @@ flowchart LR
 - Un client (une entreprise) peut avoir zéro, un ou plusieurs **comptes** d'utilisateurs de rôle « client » ; un compte « client » appartient à une seule entreprise et ne voit que ses tickets. Les comptes du MSP (technicien, responsable, administrateur) n'ont **pas** d'entreprise : c'est une règle de gestion, appliquée par une contrainte.
 - Un utilisateur ouvre des **jetons de rafraîchissement**, un par rafraîchissement. Les jetons d'une même session forment une **famille** (`id_famille`). Seule l'empreinte de l'identifiant du jeton est gardée, jamais le jeton.
 - Chaque lecture d'une identité déchiffrée est un **accès** : qui (association 33), quelle identité (association 34), quand. La valeur lue n'est jamais enregistrée.
+- Chaque création, modification ou désactivation d'un compte par l'API, et chaque changement de mot de passe, est une **action d'administration** : qui l'a faite (association 35), sur quel compte (association 36), quand, et les noms des champs touchés, jamais leurs valeurs.
 
 ## Tableau des associations
 
@@ -300,6 +307,8 @@ flowchart LR
 | 32 | Utilisateur — ouvre — Jeton de rafraîchissement | (0,n) / (1,1) | |
 | 33 | Utilisateur — effectue — Accès à une identité | (0,n) / (1,1) | |
 | 34 | Demandeur — fait l'objet de — Accès à une identité | (0,n) / (1,1) | |
+| 35 | Utilisateur — fait — Action d'administration | (0,n) / (1,1) | |
+| 36 | Utilisateur — est concerné par — Action d'administration | (0,n) / (1,1) | |
 
 ## Règles de gestion
 
@@ -323,6 +332,9 @@ Ces règles ne se lisent pas toutes sur les schémas. Elles seront appliquées p
 | Un jeton de rafraîchissement ne sert qu'une fois. Un jeton déjà utilisé qui revient prouve une fuite : toute la session est révoquée | API, `src/api/sessions.py` |
 | Un jeton de rafraîchissement est supprimé **30 jours après son expiration** | Script de purge mensuel |
 | Chaque lecture d'une identité déchiffrée est journalisée (qui, quel demandeur, quand), jamais la valeur lue. Une ligne du journal est supprimée **1 an** après sa date | API (Issue #87) et script de purge mensuel |
+| Il reste toujours au moins un administrateur actif | API, avec verrouillage des lignes (`src/api/accounts.py`, Issue #114) |
+| Un mot de passe provisoire n'ouvre que son changement | API (`src/api/deps.py`), colonne `utilisateur.doit_changer_mot_de_passe` (migration 007) |
+| Chaque action d'administration sur un compte est journalisée (qui, quand, quel compte, noms des champs). Une ligne est supprimée **1 an** après sa date | API, contrainte `CHECK` sur les noms de champs (migration 007) et script de purge mensuel |
 
 ## Choix de modélisation et alternatives écartées
 
@@ -371,7 +383,7 @@ Ces règles ne se lisent pas toutes sur les schémas. Elles seront appliquées p
 | Un ticket qui cite deux versions d'un même produit (association 23) | `ticket_produit` a un numéro technique et une contrainte `UNIQUE NULLS NOT DISTINCT (id_ticket, code_produit, version_citee)` | Deux citations sans version sont des doublons ; la syntaxe existe depuis PostgreSQL 15 |
 | Contenu original des messages (attribut de l'événement) | Table à part `evenement_original`, clé primaire = clé étrangère vers `evenement` | Droits PostgreSQL donnés par table, purge par simple `DELETE`, données personnelles séparées. Choix d'implémentation : le MCD ne change pas |
 
-Le MLD compte **33 tables** : 24 entités (dont l'identité), la table `evenement_original` et 8 tables de liaison (`sla`, `regle_categorie`, `regle_type`, `regle_priorite`, `avis_version`, `avis_cve`, `probleme_version`, `ticket_produit`). La base en contient une de plus, `migration_jouee`, **purement technique** (liste des migrations déjà jouées, voir [Migrations](#migrations)) : elle n'appartient pas au modèle métier. Total en base : **34 tables**.
+Le MLD compte **34 tables** : 25 entités (dont l'identité), la table `evenement_original` et 8 tables de liaison (`sla`, `regle_categorie`, `regle_type`, `regle_priorite`, `avis_version`, `avis_cve`, `probleme_version`, `ticket_produit`). La base en contient une de plus, `migration_jouee`, **purement technique** (liste des migrations déjà jouées, voir [Migrations](#migrations)) : elle n'appartient pas au modèle métier. Total en base : **35 tables**.
 
 Les schémas suivants utilisent la notation « pattes de corbeau » : `||` = exactement un, `|o` = zéro ou un, `|{` = un ou plusieurs, `o{` = zéro ou plusieurs. `PK` = clé primaire, `FK` = clé étrangère, `UK` = valeur unique. Une table déjà détaillée n'est rappelée que par son nom.
 
@@ -698,13 +710,14 @@ erDiagram
 ```mermaid
 erDiagram
     accTitle: MLD, partie 5, comptes, sessions et accès aux identités
-    accDescr: Tables utilisateur (complétée), jeton_rafraichissement et journal_acces_identite, avec leurs clés. Description dans le texte qui suit.
+    accDescr: Tables utilisateur (complétée), jeton_rafraichissement, journal_acces_identite et journal_administration, avec leurs clés. Description dans le texte qui suit.
 
     utilisateur {
         BIGINT id_utilisateur PK
         TEXT role "client, technicien, responsable, administrateur"
         BIGINT id_client FK "obligatoire pour client, interdit sinon"
         TEXT code_equipe FK "technicien seulement"
+        BOOLEAN doit_changer_mot_de_passe "mot de passe provisoire"
     }
     jeton_rafraichissement {
         BIGINT id_jeton PK
@@ -722,14 +735,24 @@ erDiagram
         BIGINT id_utilisateur FK
         BIGINT id_demandeur FK
     }
+    journal_administration {
+        BIGINT id_action PK
+        TIMESTAMPTZ date
+        TEXT action
+        TEXT_ARRAY champs "noms des champs, jamais de valeur"
+        BIGINT id_auteur FK
+        BIGINT id_compte FK
+    }
 
     client |o--o{ utilisateur : "est le compte de"
     utilisateur ||--o{ jeton_rafraichissement : ouvre
     utilisateur ||--o{ journal_acces_identite : effectue
     demandeur ||--o{ journal_acces_identite : "fait l'objet de"
+    utilisateur ||--o{ journal_administration : "fait"
+    utilisateur ||--o{ journal_administration : "est concerné par"
 ```
 
-**Description.** `utilisateur` reçoit une clé étrangère facultative `id_client`, liée au rôle par la contrainte `utilisateur_client_selon_role` : `(role = 'client') = (id_client IS NOT NULL)`. La contrainte `utilisateur_equipe_technicien` réserve `code_equipe` aux techniciens. `jeton_rafraichissement` et `journal_acces_identite` pointent vers l'utilisateur ; le journal pointe aussi vers le demandeur lu (sans clé étrangère vers l'identité, qui peut être purgée).
+**Description.** `utilisateur` reçoit une clé étrangère facultative `id_client`, liée au rôle par la contrainte `utilisateur_client_selon_role` : `(role = 'client') = (id_client IS NOT NULL)`. La contrainte `utilisateur_equipe_technicien` réserve `code_equipe` aux techniciens. `jeton_rafraichissement` et `journal_acces_identite` pointent vers l'utilisateur ; le journal pointe aussi vers le demandeur lu (sans clé étrangère vers l'identité, qui peut être purgée). `journal_administration` pointe deux fois vers `utilisateur` : l'auteur de l'action et le compte concerné.
 
 ## MPD : choix pour PostgreSQL
 
@@ -797,8 +820,9 @@ Une **migration** est un fichier SQL numéroté de `sql/schema/` qui fait évolu
 | `004_comptes_et_sessions.sql` | Rôle `client`, colonne `utilisateur.id_client`, tables `jeton_rafraichissement` et `journal_acces_identite` (Issue #86) |
 | `005_index_liste_tickets.sql` | Index `ticket (date_ouverture DESC, id_ticket DESC)` et `ticket (id_client, date_ouverture DESC, id_ticket DESC)` ; l'ancien index sur `id_client` seul disparaît (Issue #87, mesures dans [Requêtes et performances de l'API](../api/requetes.md)) |
 | `006_date_creation_demandeur.sql` | Colonne `demandeur.date_creation` (obligatoire, défaut `now()`), pour la purge des demandeurs sans ticket (Issue #80) |
+| `007_journal_administration.sql` | Colonne `utilisateur.doit_changer_mot_de_passe` (faux pour les comptes existants) et table `journal_administration` (Issue #114) |
 
-**Base existante (celle du poste, déjà remplie).** Elle a été créée avant le suivi des migrations : `migration_jouee` n'existe pas. `init_database.py` la crée, constate que la table `ticket` est déjà là, **inscrit `001_init.sql` comme jouée sans l'exécuter**, puis joue 003, 004, 005 et 006. Le journal l'écrit explicitement : « 001_init.sql inscrite sans être rejouée », puis « jouée » pour les seules migrations réellement exécutées (défaut corrigé dans l'Issue #87). Aucune donnée n'est touchée. Un test rejoue exactement ce scénario (base créée avec 001 et 002, tickets importés, puis migrations).
+**Base existante (celle du poste, déjà remplie).** Elle a été créée avant le suivi des migrations : `migration_jouee` n'existe pas. `init_database.py` la crée, constate que la table `ticket` est déjà là, **inscrit `001_init.sql` comme jouée sans l'exécuter**, puis joue 003, 004, 005, 006 et 007. Le journal l'écrit explicitement : « 001_init.sql inscrite sans être rejouée », puis « jouée » pour les seules migrations réellement exécutées (défaut corrigé dans l'Issue #87). Aucune donnée n'est touchée. Un test rejoue exactement ce scénario (base créée avec 001 et 002, tickets importés, puis migrations).
 
 **Migration 006 sur une base remplie.** La colonne est ajoutée vide, remplie, puis déclarée obligatoire, dans une seule transaction. **Valeur de reprise** : pour un demandeur qui a des tickets, la date d'ouverture de son plus ancien ticket (il existait au moins depuis ce jour) ; pour un demandeur sans ticket, la **date de la migration** (on ignore depuis quand il existe : on repart de zéro plutôt que de risquer une suppression trop précoce). Alternative écartée : une date fixe très ancienne pour tous, qui ferait supprimer d'un coup l'identité de tous les demandeurs sans ticket au premier passage de la purge. Pour les nouveaux demandeurs, la base pose la date d'insertion (`DEFAULT now()`) : l'import n'a pas besoin de la fournir. Aucune identité ne peut donc être supprimée à ce titre avant 3 ans après la migration.
 
@@ -863,8 +887,9 @@ Le MLD note qu'une colonne est une liste fixe sans toujours donner ses valeurs. 
 | Compte utilisateur désactivé depuis plus d'un an (`date_desactivation`) | Nom et courriel remplacés par « Utilisateur supprimé n° X », mot de passe vidé ; les décisions restent rattachées |
 | Jeton de rafraîchissement expiré depuis plus de 30 jours | Ligne supprimée (`jetons_supprimes`) |
 | Ligne du journal des accès aux identités de plus d'un an | Ligne supprimée (`acces_identite_supprimes`) |
+| Ligne du journal d'administration des comptes de plus d'un an | Ligne supprimée (`actions_administration_supprimees`) |
 
-Le rapport ne contient que six compteurs (`identites_supprimees`, `identites_sans_ticket_supprimees`, `contenus_originaux_supprimes`, `comptes_anonymises`, `jetons_supprimes`, `acces_identite_supprimes`), jamais de contenu ni d'identité. Exemple de rapport en simulation :
+Le rapport ne contient que sept compteurs (`identites_supprimees`, `identites_sans_ticket_supprimees`, `contenus_originaux_supprimes`, `comptes_anonymises`, `jetons_supprimes`, `acces_identite_supprimes`, `actions_administration_supprimees`), jamais de contenu ni d'identité. Exemple de rapport en simulation :
 
 ```text
 Mode : simulation (--dry-run), rien n'est modifié
@@ -874,6 +899,7 @@ contenus_originaux_supprimes : 0
 comptes_anonymises : 0
 jetons_supprimes : 0
 acces_identite_supprimes : 0
+actions_administration_supprimees : 0
 ```
 
 **Ticket résolu jamais clos : lu comme clos, ou clôture automatique ?** Sur le terrain, les tickets passent à « résolu » et y restent. Deux solutions ont été comparées :

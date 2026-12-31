@@ -13,6 +13,7 @@ from src.db.schema import EXPECTED_TABLES, count_tables, initialize, migration_f
 
 BEFORE_003 = "003_unique_reference_origine.sql"
 BEFORE_006 = "006_date_creation_demandeur.sql"
+BEFORE_007 = "007_journal_administration.sql"
 
 
 def _admin(db):
@@ -224,7 +225,7 @@ def test_migration_006_backfills_requester_creation_date(scratch_database):
                 )
         conn.commit()
         report = initialize(conn, scratch_database["passwords"])
-        assert report.migrations_applied == [BEFORE_006]
+        assert report.migrations_applied == [BEFORE_006, BEFORE_007]
         with conn.cursor() as cursor:
             cursor.execute(
                 "SELECT id_demandeur, date_creation, date_creation > now() - interval '1 hour' "
@@ -241,4 +242,50 @@ def test_migration_006_backfills_requester_creation_date(scratch_database):
             assert nullable == "NO"
             assert "now()" in default
     finally:
+        conn.close()
+
+
+def test_migration_007_keeps_existing_accounts_usable(scratch_database):
+    """Comptes créés avant la migration : pas de mot de passe à changer, droits du journal."""
+    conn = _admin(scratch_database)
+    try:
+        initialize(conn, scratch_database["passwords"], stop_before=BEFORE_007)
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO utilisateur (courriel_pro, nom_affiche, mot_de_passe_hache, role) "
+                "VALUES ('ancien@demo.example', 'Ancien', 'h', 'administrateur') "
+                "RETURNING id_utilisateur"
+            )
+            user_id = cursor.fetchone()[0]
+        conn.commit()
+        report = initialize(conn, scratch_database["passwords"])
+        assert report.migrations_applied == [BEFORE_007]
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT doit_changer_mot_de_passe FROM utilisateur")
+            assert cursor.fetchall() == [(False,)]
+            for role, privilege, expected in (
+                ("triage_app", "INSERT", True),
+                ("triage_app", "DELETE", True),  # la purge
+                ("triage_readonly", "SELECT", True),
+                ("triage_readonly", "INSERT", False),
+                ("triage_readonly", "DELETE", False),
+            ):
+                cursor.execute(
+                    "SELECT has_table_privilege(%s, 'journal_administration', %s)",
+                    (role, privilege),
+                )
+                assert cursor.fetchone()[0] is expected, (role, privilege)
+            cursor.execute(
+                "SELECT tableowner FROM pg_tables WHERE tablename = 'journal_administration'"
+            )
+            assert cursor.fetchone()[0] == "triage_owner"
+            # Le journal n'accepte que des noms de champs : aucune valeur ne peut s'y glisser
+            with pytest.raises(errors.CheckViolation):
+                cursor.execute(
+                    "INSERT INTO journal_administration (action, champs, id_auteur, id_compte) "
+                    "VALUES ('creation', ARRAY['ancien@demo.example'], %s, %s)",
+                    (user_id, user_id),
+                )
+    finally:
+        conn.rollback()
         conn.close()

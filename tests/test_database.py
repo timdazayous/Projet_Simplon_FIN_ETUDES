@@ -190,10 +190,11 @@ def make_user(cursor, tag, active=True, deactivated=None):
 # ---------------------------------------------------------------------------------- schéma
 
 
-def test_schema_has_34_tables(database, app):
+def test_schema_has_35_tables(database, app):
     # 31 du modèle initial, plus migration_jouee, jeton_rafraichissement, journal_acces_identite
-    assert EXPECTED_TABLES == 34
-    assert count_tables(app) == 34
+    # et journal_administration
+    assert EXPECTED_TABLES == 35
+    assert count_tables(app) == 35
 
 
 def test_every_foreign_key_has_an_index(cur):
@@ -238,7 +239,7 @@ def test_init_is_replayable(database):
         admin.close()
     assert not report.schema_created
     assert report.migrations_applied == []
-    assert report.tables == 34
+    assert report.tables == 35
 
 
 # ---------------------------------------------------------------------------------- contraintes
@@ -436,7 +437,7 @@ def test_readonly_reads_every_other_table(database):
     assert "identite_demandeur" not in tables
     assert "evenement_original" not in tables
     assert "jeton_rafraichissement" not in tables
-    assert len(tables) == 31
+    assert len(tables) == 32
 
 
 # ---------------------------------------------------------------------------------- taxonomie
@@ -655,7 +656,7 @@ def test_purge_script_report_contains_only_counters(app, cur, monkeypatch, capsy
     output = capsys.readouterr().out
     assert "simulation" in output
     lines = [line for line in output.splitlines() if " : " in line and not line.startswith("Mode")]
-    assert len(lines) == 6
+    assert len(lines) == 7
     for line in lines:
         name, value = line.split(" : ")
         assert name.isidentifier()
@@ -764,7 +765,13 @@ def test_purge_removes_old_refresh_tokens_and_access_log(app, cur):
             "VALUES (%s, %s, %s)",
             (when, ids["active"], requester),
         )
+        cur.execute(
+            "INSERT INTO journal_administration (date, action, champs, id_auteur, id_compte) "
+            "VALUES (%s, 'modification', ARRAY['role'], %s, %s)",
+            (when, ids["active"], ids["gone"]),
+        )
     counts = purge(app, now=PURGE_NOW)
+    assert counts["actions_administration_supprimees"] == 1
     assert counts["jetons_supprimes"] == 1
     assert counts["acces_identite_supprimes"] == 1
     cur.execute("SELECT jti_hache FROM jeton_rafraichissement ORDER BY jti_hache")

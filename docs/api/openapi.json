@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "API de données — Triage IA des tickets MSP",
-    "description": "\nAPI de données du projet de triage IA des tickets d'un MSP.\n\n## Authentification\n\n1. `POST /api/v1/auth/token` (formulaire OAuth2) renvoie un **jeton d'accès** (JWT, 15 minutes par\n   défaut) et un **jeton de rafraîchissement** (7 jours par défaut, à usage unique).\n2. Chaque requête protégée envoie `Authorization: Bearer <jeton d'accès>`.\n3. `POST /api/v1/auth/refresh` échange le jeton de rafraîchissement contre une nouvelle paire.\n   Un jeton déjà utilisé qui revient révoque toute la session.\n4. `POST /api/v1/auth/logout` révoque la session.\n\n## Rôles\n\n| Rôle | Accès |\n|---|---|\n| `client` | Uniquement les données de **son** entreprise |\n| `technicien` | Toutes les entreprises, sans les identités des demandeurs |\n| `responsable` | Comme le technicien, plus les identités (chaque lecture est journalisée) |\n| `administrateur` | Tous les droits |\n\nRéponses d'erreur : `401` jeton absent, invalide ou expiré ; `403` droits insuffisants ;\n`404` objet absent **ou d'une autre entreprise que celle du compte client** (même réponse) ;\n`422` paramètre invalide ; `429` trop de tentatives de connexion (5 par minute et par adresse IP).\n\n## Données\n\nAPI en **lecture seule**. Listes paginées (`page`, `page_size` de 100 au plus, une demande plus\ngrande étant ramenée à 100 avec l'en-tête `X-Page-Size-Adjusted` ; réponse\n`{items, total, page, page_size, pages}`). Statistiques calculées par la base, sur une période\nde 1 100 jours au plus par défaut (variable `STATS_MAX_PERIOD_DAYS`). Les textes (`objet`,\n`contenu`) sont ceux déjà masqués à l'import ; aucune réponse ne contient de haché, de\npseudonyme ni de valeur chiffrée. L'identité d'un demandeur n'est lisible que par les rôles\n`responsable` et `administrateur`, et chaque lecture est journalisée. Aucune inscription\npublique : les comptes sont créés par un administrateur.\n",
-    "version": "0.2.0"
+    "description": "\nAPI de données du projet de triage IA des tickets d'un MSP.\n\n## Authentification\n\n1. `POST /api/v1/auth/token` (formulaire OAuth2) renvoie un **jeton d'accès** (JWT, 15 minutes par\n   défaut) et un **jeton de rafraîchissement** (7 jours par défaut, à usage unique).\n2. Chaque requête protégée envoie `Authorization: Bearer <jeton d'accès>`.\n3. `POST /api/v1/auth/refresh` échange le jeton de rafraîchissement contre une nouvelle paire.\n   Un jeton déjà utilisé qui revient révoque toute la session.\n4. `POST /api/v1/auth/logout` révoque la session.\n\n## Rôles\n\n| Rôle | Accès |\n|---|---|\n| `client` | Uniquement les données de **son** entreprise |\n| `technicien` | Toutes les entreprises, sans les identités des demandeurs |\n| `responsable` | Comme le technicien, plus les identités (chaque lecture est journalisée) |\n| `administrateur` | Tous les droits, dont l'**administration des comptes** |\n\nUn compte créé par l'API a un **mot de passe provisoire** : tant qu'il n'est pas changé\n(`POST /api/v1/auth/mot-de-passe`), toute autre route protégée et le renouvellement du jeton\nrépondent `403`.\n\nRéponses d'erreur : `401` jeton absent, invalide ou expiré ; `403` droits insuffisants ;\n`404` objet absent **ou d'une autre entreprise que celle du compte client** (même réponse) ;\n`409` conflit (courriel déjà utilisé, dernier administrateur) ; `422` paramètre invalide ;\n`429` trop de tentatives de connexion (5 par minute et par adresse IP).\n\n## Données\n\nAPI en **lecture seule** pour les données métier ; seuls les comptes s'écrivent, par les routes\nd'administration (pas de `DELETE` : un compte se désactive). Listes paginées (`page`, `page_size`\nde 100 au plus, une demande plus grande étant ramenée à 100 avec l'en-tête `X-Page-Size-Adjusted`\n; réponse `{items, total, page, page_size, pages}`). Statistiques calculées par la base, sur une\npériode de 1 100 jours au plus par défaut (variable `STATS_MAX_PERIOD_DAYS`). Les textes (`objet`,\n`contenu`) sont ceux déjà masqués à l'import ; aucune réponse ne contient de haché, de pseudonyme\nni de valeur chiffrée. L'identité d'un demandeur n'est lisible que par les rôles `responsable` et\n`administrateur`, et chaque lecture est journalisée. Aucune inscription publique : les comptes\nsont créés par un administrateur, et chaque action sur un compte est journalisée.\n",
+    "version": "0.3.0"
   },
   "paths": {
     "/api/v1/health": {
@@ -139,6 +139,16 @@
               }
             }
           },
+          "403": {
+            "description": "Mot de passe provisoire à changer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -217,6 +227,69 @@
           },
           "401": {
             "description": "Jeton absent ou invalide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Mot de passe provisoire à changer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/mot-de-passe": {
+      "post": {
+        "tags": [
+          "Authentification"
+        ],
+        "summary": "Changer son mot de passe",
+        "description": "Pour le compte connecté, quel que soit son rôle ; seule route ouverte avec un mot de passe provisoire. Le mot de passe actuel est exigé, le nouveau fait 12 à 256 caractères et doit être différent. Toutes les sessions du compte sont révoquées : se reconnecter avec le nouveau mot de passe. Limité par adresse IP.",
+        "operationId": "change_password_api_v1_auth_mot_de_passe_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Jeton absent ou invalide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Mot de passe actuel incorrect ou nouveau refusé"
+          },
+          "429": {
+            "description": "Trop de tentatives",
             "content": {
               "application/json": {
                 "schema": {
@@ -494,7 +567,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -569,7 +642,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -671,7 +744,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -797,7 +870,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -862,7 +935,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -921,7 +994,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -975,7 +1048,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -1029,7 +1102,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -1083,7 +1156,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -1137,7 +1210,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -1238,7 +1311,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -1330,7 +1403,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -1476,7 +1549,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -1541,7 +1614,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -1685,7 +1758,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -1750,7 +1823,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -1884,7 +1957,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -2023,7 +2096,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -2142,7 +2215,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -2217,7 +2290,7 @@
             }
           },
           "403": {
-            "description": "Rôle insuffisant pour cette route",
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
             "content": {
               "application/json": {
                 "schema": {
@@ -2251,10 +2324,735 @@
           }
         }
       }
+    },
+    "/api/v1/admin/utilisateurs": {
+      "get": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Liste des comptes",
+        "description": "Liste paginée, par identifiant, sans aucun mot de passe ni haché. **Rôle** : `administrateur` seulement (403 pour `client`, `technicien`, `responsable`).",
+        "operationId": "list_accounts_api_v1_admin_utilisateurs_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "description": "Numéro de page, dès 1.",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Numéro de page, dès 1."
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`.",
+              "default": 20,
+              "title": "Page Size"
+            },
+            "description": "Éléments par page. Au-delà de 100, la taille est ramenée à 100 : la réponse l'indique (`page_size`, `pages`) et porte l'en-tête `X-Page-Size-Adjusted: 100`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AccountOut_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Pagination invalide"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Créer un compte",
+        "description": "Crée un compte avec un mot de passe provisoire tiré au hasard, **renvoyé une seule fois** dans cette réponse (seul son haché Argon2id est gardé). Tant qu'il n'est pas changé (`POST /api/v1/auth/mot-de-passe`), le compte n'ouvre rien d'autre. Entreprise obligatoire pour un `client` et interdite sinon ; équipe permise au seul `technicien`. La création est journalisée. **Rôle** : `administrateur` seulement (403 pour `client`, `technicien`, `responsable`).",
+        "operationId": "create_account_api_v1_admin_utilisateurs_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountCreated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Courriel déjà utilisé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Champ absent, inconnu ou invalide, combinaison rôle, équipe et entreprise interdite, équipe ou entreprise introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/utilisateurs/{id_utilisateur}": {
+      "get": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Détail d'un compte",
+        "description": "Un compte, sans mot de passe ni haché. **Rôle** : `administrateur` seulement (403 pour `client`, `technicien`, `responsable`).",
+        "operationId": "read_account_api_v1_admin_utilisateurs__id_utilisateur__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_utilisateur",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "Identifiant numérique, dès 1.",
+              "title": "Id Utilisateur"
+            },
+            "description": "Identifiant numérique, dès 1."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Compte inexistant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Identifiant invalide"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Modifier un compte",
+        "description": "Modifie le nom affiché, le rôle, l'équipe ou l'entreprise ; seuls les champs envoyés changent, et tout autre champ est refusé (422). En changeant de rôle, envoyer `code_equipe` ou `id_client` à `null` s'ils ne sont plus permis. Le changement s'applique dès la requête suivante du compte, même avec un jeton déjà émis. La modification est journalisée (noms des champs, jamais les valeurs). **Rôle** : `administrateur` seulement (403 pour `client`, `technicien`, `responsable`).",
+        "operationId": "update_account_api_v1_admin_utilisateurs__id_utilisateur__patch",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_utilisateur",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "Identifiant numérique, dès 1.",
+              "title": "Id Utilisateur"
+            },
+            "description": "Identifiant numérique, dès 1."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Compte inexistant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Dernier administrateur actif, ou compte anonymisé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Champ absent, inconnu ou invalide, combinaison rôle, équipe et entreprise interdite, équipe ou entreprise introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/utilisateurs/{id_utilisateur}/desactivation": {
+      "post": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Désactiver un compte",
+        "description": "La connexion est refusée et toutes les sessions sont révoquées. Le compte n'est **jamais supprimé** : la purge RGPD l'anonymise un an après. Rejouable sans effet sur un compte déjà désactivé. La désactivation est journalisée. **Rôle** : `administrateur` seulement (403 pour `client`, `technicien`, `responsable`).",
+        "operationId": "deactivate_account_api_v1_admin_utilisateurs__id_utilisateur__desactivation_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id_utilisateur",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "Identifiant numérique, dès 1.",
+              "title": "Id Utilisateur"
+            },
+            "description": "Identifiant numérique, dès 1."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Compte inexistant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Dernier administrateur actif",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Identifiant invalide"
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AccountCreate": {
+        "properties": {
+          "courriel_pro": {
+            "type": "string",
+            "maxLength": 254,
+            "pattern": "^[^@\\s\\x00-\\x1f\\x7f]+@[^@\\s\\x00-\\x1f\\x7f]+$",
+            "title": "Courriel Pro"
+          },
+          "nom_affiche": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Nom Affiche"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "client",
+              "technicien",
+              "responsable",
+              "administrateur"
+            ],
+            "title": "Role"
+          },
+          "id_client": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Client",
+            "description": "Obligatoire pour le rôle « client », interdit sinon."
+          },
+          "code_equipe": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "service_desk",
+                  "systems_network",
+                  "cloud_collab",
+                  "security",
+                  "procurement",
+                  "account_management"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Equipe",
+            "description": "Permis au seul rôle « technicien »."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "courriel_pro",
+          "nom_affiche",
+          "role"
+        ],
+        "title": "AccountCreate"
+      },
+      "AccountCreated": {
+        "properties": {
+          "id_utilisateur": {
+            "type": "integer",
+            "title": "Id Utilisateur"
+          },
+          "courriel_pro": {
+            "type": "string",
+            "title": "Courriel Pro"
+          },
+          "nom_affiche": {
+            "type": "string",
+            "title": "Nom Affiche"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "actif": {
+            "type": "boolean",
+            "title": "Actif"
+          },
+          "doit_changer_mot_de_passe": {
+            "type": "boolean",
+            "title": "Doit Changer Mot De Passe",
+            "description": "Mot de passe encore provisoire."
+          },
+          "date_desactivation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Desactivation"
+          },
+          "derniere_connexion": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Derniere Connexion"
+          },
+          "id_client": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Client"
+          },
+          "code_equipe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Equipe"
+          },
+          "mot_de_passe_provisoire": {
+            "type": "string",
+            "title": "Mot De Passe Provisoire",
+            "description": "Affiché **une seule fois** : à transmettre à la personne."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_utilisateur",
+          "courriel_pro",
+          "nom_affiche",
+          "role",
+          "actif",
+          "doit_changer_mot_de_passe",
+          "date_desactivation",
+          "derniere_connexion",
+          "id_client",
+          "code_equipe",
+          "mot_de_passe_provisoire"
+        ],
+        "title": "AccountCreated"
+      },
+      "AccountOut": {
+        "properties": {
+          "id_utilisateur": {
+            "type": "integer",
+            "title": "Id Utilisateur"
+          },
+          "courriel_pro": {
+            "type": "string",
+            "title": "Courriel Pro"
+          },
+          "nom_affiche": {
+            "type": "string",
+            "title": "Nom Affiche"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "actif": {
+            "type": "boolean",
+            "title": "Actif"
+          },
+          "doit_changer_mot_de_passe": {
+            "type": "boolean",
+            "title": "Doit Changer Mot De Passe",
+            "description": "Mot de passe encore provisoire."
+          },
+          "date_desactivation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Desactivation"
+          },
+          "derniere_connexion": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Derniere Connexion"
+          },
+          "id_client": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Client"
+          },
+          "code_equipe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Equipe"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id_utilisateur",
+          "courriel_pro",
+          "nom_affiche",
+          "role",
+          "actif",
+          "doit_changer_mot_de_passe",
+          "date_desactivation",
+          "derniere_connexion",
+          "id_client",
+          "code_equipe"
+        ],
+        "title": "AccountOut",
+        "description": "Un compte vu par un administrateur. Ni mot de passe ni haché."
+      },
+      "AccountUpdate": {
+        "properties": {
+          "nom_affiche": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nom Affiche"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "client",
+                  "technicien",
+                  "responsable",
+                  "administrateur"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "id_client": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Client"
+          },
+          "code_equipe": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "service_desk",
+                  "systems_network",
+                  "cloud_collab",
+                  "security",
+                  "procurement",
+                  "account_management"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Equipe"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AccountUpdate",
+        "description": "Seuls ces quatre champs sont modifiables : tout autre champ est refusé (OWASP API3)."
+      },
       "AvisDetail": {
         "properties": {
           "reference": {
@@ -2905,6 +3703,47 @@
         "title": "IdentiteOut",
         "description": "Données personnelles en clair : réservé aux rôles responsable et administrateur."
       },
+      "Page_AccountOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AccountOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Nombre d'éléments après filtres, toutes pages confondues."
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "description": "Numéro de la page, à partir de 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size",
+            "description": "Taille de page appliquée (100 au plus : une demande plus grande est ramenée à 100)."
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "Nombre total de pages, avec cette taille de page.",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "pages"
+        ],
+        "title": "Page[AccountOut]"
+      },
       "Page_AvisSummary_": {
         "properties": {
           "items": {
@@ -3191,6 +4030,33 @@
           "pages"
         ],
         "title": "Page[VersionProduitOut]"
+      },
+      "PasswordChangeRequest": {
+        "properties": {
+          "mot_de_passe_actuel": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "format": "password",
+            "title": "Mot De Passe Actuel",
+            "writeOnly": true
+          },
+          "nouveau_mot_de_passe": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 12,
+            "format": "password",
+            "title": "Nouveau Mot De Passe",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mot_de_passe_actuel",
+          "nouveau_mot_de_passe"
+        ],
+        "title": "PasswordChangeRequest"
       },
       "PrioriteOut": {
         "properties": {
@@ -3924,6 +4790,12 @@
             "type": "integer",
             "title": "Expires In",
             "description": "Durée de vie du jeton d'accès, en secondes."
+          },
+          "doit_changer_mot_de_passe": {
+            "type": "boolean",
+            "title": "Doit Changer Mot De Passe",
+            "description": "Vrai après une connexion avec un mot de passe provisoire.",
+            "default": false
           }
         },
         "type": "object",

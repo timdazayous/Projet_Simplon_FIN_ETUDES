@@ -56,11 +56,21 @@ def unauthorized() -> HTTPException:
     )
 
 
-def get_current_user(
+PASSWORD_CHANGE_REQUIRED = "Mot de passe provisoire à changer (POST /api/v1/auth/mot-de-passe)"
+
+
+def password_change_required() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, detail=PASSWORD_CHANGE_REQUIRED)
+
+
+def get_authenticated_user(
     token: Annotated[str | None, Depends(oauth2_scheme)], db: DbDep, settings: SettingsDep
 ) -> Utilisateur:
-    """Utilisateur du jeton d'accès. Le compte est relu en base à chaque requête : un compte
-    désactivé perd l'accès tout de suite, sans attendre l'expiration du jeton (15 minutes)."""
+    """Utilisateur du jeton d'accès, **même avec un mot de passe provisoire** : réservé à la
+    route qui le change. Toutes les autres emploient ``get_current_user``.
+
+    Le compte est relu en base à chaque requête : désactivation, rôle et entreprise s'appliquent
+    tout de suite, sans attendre l'expiration du jeton (15 minutes)."""
     if not token:
         raise unauthorized()
     try:
@@ -71,6 +81,17 @@ def get_current_user(
     user = db.get(Utilisateur, user_id)
     if user is None or not user.actif:
         raise unauthorized()
+    return user
+
+
+AuthenticatedUser = Annotated[Utilisateur, Depends(get_authenticated_user)]
+
+
+def get_current_user(user: AuthenticatedUser) -> Utilisateur:
+    """Comme ci-dessus, mais refuse (403) tant que le mot de passe provisoire n'est pas changé.
+    Toutes les routes protégées passent par ici (directement ou par ``require_roles``)."""
+    if user.doit_changer_mot_de_passe:
+        raise password_change_required()
     return user
 
 

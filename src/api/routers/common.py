@@ -15,7 +15,10 @@ IdPath = Annotated[int, Path(ge=1, le=MAX_ID, description="Identifiant numériqu
 # Réponses d'erreur décrites sur chaque route (visibles dans /docs et dans openapi.json)
 AUTH_RESPONSES = {
     401: {"model": ErrorResponse, "description": "Jeton absent, invalide ou expiré"},
-    403: {"model": ErrorResponse, "description": "Rôle insuffisant pour cette route"},
+    403: {
+        "model": ErrorResponse,
+        "description": "Rôle insuffisant pour cette route, ou mot de passe provisoire à changer",
+    },
 }
 NOT_FOUND = {
     404: {
