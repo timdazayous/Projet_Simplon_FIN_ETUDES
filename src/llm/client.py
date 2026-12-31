@@ -88,16 +88,21 @@ class LLMClient:
             self._clients[provider.name] = self._client_factory(provider)
         return self._clients[provider.name]
 
-    def complete(self, prompt: str) -> LLMResult:
-        """Send ``prompt`` to the primary provider, falling back if it keeps failing."""
+    def complete(self, prompt: str, *, temperature: float | None = None) -> LLMResult:
+        """Send ``prompt`` to the primary provider, falling back if it keeps failing.
+
+        ``temperature`` is only sent when given (otherwise the provider default applies).
+        The :class:`LLMError` raised keeps the last provider error as ``__cause__``.
+        """
         providers = [self.config.primary]
         if self.config.fallback is not None:
             providers.append(self.config.fallback)
 
         for index, provider in enumerate(providers):
             try:
-                return self._complete_with(provider, prompt)
+                return self._complete_with(provider, prompt, temperature)
             except openai.APIError as exc:
+                last_error = exc
                 is_last = index == len(providers) - 1
                 logger.warning(
                     "provider=%s model=%s failed error=%s next=%s",
@@ -108,11 +113,14 @@ class LLMClient:
                 )
         raise LLMError(
             "All LLM providers failed: " + ", ".join(p.name for p in providers) + " (see logs)"
-        )
+        ) from last_error
 
-    def _complete_with(self, provider: ProviderConfig, prompt: str) -> LLMResult:
+    def _complete_with(
+        self, provider: ProviderConfig, prompt: str, temperature: float | None
+    ) -> LLMResult:
         """Call one provider, retrying transient errors with capped exponential backoff."""
         client = self._client(provider)
+        options = {} if temperature is None else {"temperature": temperature}
         attempts = self.config.max_retries + 1
         for attempt in range(1, attempts + 1):
             start = time.perf_counter()
@@ -120,6 +128,7 @@ class LLMClient:
                 response = client.chat.completions.create(
                     model=provider.model,
                     messages=[{"role": "user", "content": prompt}],
+                    **options,
                 )
             except openai.APITimeoutError as exc:
                 # Must come before RETRYABLE_ERRORS: APITimeoutError is an APIConnectionError.
