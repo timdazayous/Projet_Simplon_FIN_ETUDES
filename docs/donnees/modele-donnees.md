@@ -320,7 +320,7 @@ Ces règles ne se lisent pas toutes sur les schémas. Elles seront appliquées p
 | Une alerte qui revient avec la même clé de corrélation, sur un ticket encore ouvert, ajoute un événement au lieu de créer un ticket | Traitement d'import |
 | L'identité d'un demandeur est supprimée **3 ans après son dernier ticket**. Le demandeur, son pseudonyme et ses tickets restent | Script de purge mensuel |
 | L'identité d'un demandeur qui n'a **aucun ticket** est supprimée **3 ans après la création du demandeur** (`demandeur.date_creation`) | Script de purge mensuel (Issue #80, migration 006) |
-| Un ticket **résolu mais jamais clos** est considéré comme clos pour la purge **30 jours après sa résolution** : les 3 ans courent alors à partir de ce jour-là. Le ticket n'est pas modifié (valeur proposée, à valider) | Script de purge mensuel (Issue #80) |
+| Un ticket **résolu mais jamais clos** est considéré comme clos pour la purge **30 jours après sa résolution** : les 3 ans courent alors à partir de ce jour-là. Le ticket n'est pas modifié (durée validée le 2 décembre 2026) | Script de purge mensuel (Issue #80) |
 | Le contenu original chiffré d'un message est supprimé **3 ans après la clôture de son ticket** | Script de purge mensuel |
 | Le compte d'un utilisateur qui part est **désactivé** le jour du départ, puis **anonymisé un an après** (« Utilisateur supprimé n° X »), d'après sa `date_desactivation`. Ses décisions restent rattachées au compte anonyme | Procédure de départ et script de purge |
 | Les secrets collés dans un ticket ne sont **jamais stockés**, même chiffrés | Masquage à l'import |
@@ -912,7 +912,7 @@ actions_administration_supprimees : 0
 | Complexité | Une expression SQL, testée | Un second script, ses droits, ses tests, un journal |
 | Réversibilité | Changer la valeur et relancer la purge | Un statut modifié ne se retrouve pas sans historique |
 
-**Recommandation** : lire comme clos (retenu ici). Une clôture automatique reste une bonne pratique de service desk (GLPI la propose) mais c'est une décision métier du MSP, à prendre pour le confort des techniciens, pas pour la conformité. **N = 30 jours : proposition à valider.** Assez long pour qu'un client rouvre un ticket résolu, assez court pour ne pas retarder la purge de plus d'un mois sur une durée de 3 ans. Un ticket « résolu » sans date de résolution reste protégé : dans le doute, on ne purge pas.
+**Recommandation** : lire comme clos (retenu ici). Une clôture automatique reste une bonne pratique de service desk (GLPI la propose) mais c'est une décision métier du MSP, à prendre pour le confort des techniciens, pas pour la conformité. **N = 30 jours, validé le 2 décembre 2026.** Assez long pour qu'un client rouvre un ticket résolu, assez court pour ne pas retarder la purge de plus d'un mois sur une durée de 3 ans. Un ticket « résolu » sans date de résolution reste protégé : dans le doute, on ne purge pas.
 
 Les durées de conservation qui ne concernent pas la base (texte masqué, pseudonyme, corpus, modèles, Parquet, sauvegardes, journaux) sont fixées dans le [registre des traitements](../rgpd/registre-traitements.md#durees-de-conservation-validees) (validées le 2 décembre 2026).
 
