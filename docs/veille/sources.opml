@@ -13,7 +13,7 @@
       <outline type="rss" text="Simon Willison (articles de fond)" xmlUrl="https://simonwillison.net/atom/entries/" htmlUrl="https://simonwillison.net/"/>
     </outline>
     <outline text="Outils, sécurité et accessibilité">
-      <outline type="rss" text="CERT-FR" xmlUrl="https://www.cert.ssi.gouv.fr/feed/" htmlUrl="https://www.cert.ssi.gouv.fr/"/>
+      <outline type="rss" text="CERT-FR" xmlUrl="https://cert.cyber.gouv.fr/feed/" htmlUrl="https://www.cert.ssi.gouv.fr/"/>
       <outline type="rss" text="BleepingComputer" xmlUrl="https://www.bleepingcomputer.com/feed/" htmlUrl="https://www.bleepingcomputer.com/" frss:filtersActionRead="-intitle:&quot;Hugging Face&quot; -intitle:Microsoft -intitle:Windows -intitle:Exchange -intitle:Outlook -intitle:Azure -intitle:Teams -intitle:SharePoint -intitle:GLPI -intitle:PHP -intitle:TeamViewer -intitle:ransomware -intitle:zero-day -intitle:RMM -intitle:MSP -intitle:Fortinet -intitle:FortiGate -intitle:VMware -intitle:Veeam -intitle:Cisco -intitle:SQL -intitle:Ollama -intitle:breach -intitle:hashicorp"/>
       <outline type="rss" text="Access42" xmlUrl="https://access42.net/feed/" htmlUrl="https://access42.net/"/>
       <outline type="rss" text="Astral (uv, ruff)" xmlUrl="https://astral.sh/blog/rss.xml" htmlUrl="https://astral.sh/blog"/>

@@ -56,7 +56,7 @@ Choix de configuration :
 #### Réduire le volume
 
 - **Au premier import**, les flux livrent leurs archives. Tout ce qui a plus de 7 jours est marqué comme lu (recherche `!date:P7D`, puis « Marquer comme lu »).
-- **Filtre d'action sur CERT-FR** : ce flux couvre tous les logiciels. La ligne `!python !postgresql !mariadb !glpi !docker !php`, placée dans « Marquer comme lu » des filtres du flux, écarte automatiquement les avis qui ne concernent aucun composant du projet. Dans la recherche FreshRSS, l'espace signifie « et » et `!` signifie « ne contient pas ».
+- **CERT-FR : plus de filtre depuis le 31 décembre 2026.** Un filtre par mots-clés écartait les avis sans rapport avec le projet. Il a aussi écarté des alertes importantes, comme PaperCut (voir la [synthèse du 31 décembre](2026-12-31.md)). Le CERT-FR ne publiant plus que les failles les plus risquées, tout le flux est désormais lu.
 - **Flux allégés** : pour les auteurs très prolifiques, on suit leur flux d'articles de fond plutôt que leur flux complet.
 
 #### Annotation des articles

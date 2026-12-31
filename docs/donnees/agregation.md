@@ -400,6 +400,8 @@ Un seul texte change (une valeur sans séparateur, avec une majuscule au milieu 
 - un couple « identifiant / valeur » sans libellé de mot de passe ;
 - à l'inverse, des mots qui ne sont pas des secrets sont masqués : « Mot de passe OneDrive oublié » (majuscule au milieu), un code d'erreur ou un nom de poste proche du libellé, « mon mot de passe ne marche pas c'est urgent » (**« urgent » est perdu**, alors qu'il compte pour la priorité).
 
+**À résoudre avant une mise en production** : la perte du mot « urgent » est acceptée pour le projet, et son effet sur la priorité sera mesuré par le benchmark des services LLM (Issue #130). Une exception mot par mot est écartée, car elle laisserait en clair un mot de passe identique. La piste retenue (Issue #132) est de repérer en local les expressions d'urgence **avant** le masquage, puis de transmettre au LLM le texte masqué et un simple indicateur « urgence exprimée », sans extrait du message.
+
 ## Premier essai du 30 novembre 2026
 
 Cet essai **partiel** (sans historique ni scraping) est conservé pour montrer la progression. Les chiffres à citer sont ceux du passage complet ci-dessus.

@@ -498,3 +498,15 @@ En relisant, Opus a découvert que le thème du site téléchargeait Mermaid dep
 **Contexte** : partie API de l'US-14. L'API était en lecture seule ; il fallait créer, modifier et retirer des comptes, avec un accès réservé à l'administrateur.
 **Choix / Cause** : pas de `DELETE` (désactivation, sessions révoquées, puis anonymisation par la purge un an après) ; mot de passe provisoire renvoyé une fois, qui n'ouvre que son changement ; dernier administrateur protégé par verrouillage des lignes ; journal avec les noms des champs seulement, **gardé un an** (durée validée par le développeur), migration 007.
 **Raison / Résolution** : la suppression casserait la trace des décisions ; sans verrou, deux demandes simultanées pouvaient retirer les deux derniers administrateurs ; journaliser les valeurs aurait recopié des données personnelles (PR #124). Suite : #126.
+
+## 2026-12-31 — Mots de passe en langage courant et mot « urgent » (#125)
+**Type** : décision
+**Contexte** : « mon mot de passe c'est … » n'était pas masqué, ce qui bloquait tout envoi de ticket à Groq. Les nouvelles règles masquent ces tournures, mais aussi « urgent » dans « mon mot de passe ne marche pas c'est urgent ».
+**Choix / Cause** : règles fondées sur le libellé et la forme du mot, sans liste de mots autorisés ; perte de « urgent » acceptée pour le projet.
+**Raison / Résolution** : mieux vaut masquer un mot de trop que laisser sortir un mot de passe. Le développeur demande une solution générale avant toute production : repérer l'urgence en local avant le masquage et ne transmettre qu'un indicateur (#132). Alternative écartée : une exception pour « urgent » (PR #131).
+
+## 2026-12-31 — Protocole du benchmark des services LLM (#130)
+**Type** : décision
+**Contexte** : C7 demande un benchmark. Le compte Groq gratuit est limité à 100 requêtes par jour et par modèle, pour un besoin estimé jusqu'à 450 appels par jour.
+**Choix / Cause** : trois modèles Groq et `gemma3:4b` en local, sur 100 messages publics traduits et 30 messages inventés liés à un ticket, dont la priorité est fixée par le développeur avant toute mesure.
+**Raison / Résolution** : mesurer sur notre cas et en français plutôt que se fier aux classements publics. Étiqueter avant de voir les réponses évite d'être influencé par un modèle.
