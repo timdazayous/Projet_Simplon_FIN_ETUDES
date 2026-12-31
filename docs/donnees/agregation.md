@@ -357,7 +357,7 @@ Le nombre de balises `[PASSWORD]` dans les textes masqués passe de 13 514 à 9 
 
 **Corpus d'entraînement** (`data/processed/corpus/`) : non abîmé. Son assemblage n'appelle pas `mask_text`. 47 textes contiennent la phrase en cause (39 en entraînement, 8 en validation) et aucun ne porte la balise à la place de « en ». Ils auraient été abîmés par un passage dans l'ancien masquage, ils ne le sont plus par le nouveau.
 
-**Limite acceptée** : un secret écrit dans la phrase suivante (« Mon mot de passe ? C'est … ») n'est plus reconnu par ce motif. Les motifs qui reconnaissent un format (clés `sk-`, jetons GitHub, JWT, longues chaînes hexadécimales, clés privées) restent actifs où que soit le secret.
+**Limite acceptée** : un secret écrit dans la phrase suivante (« Mon mot de passe ? Il est … ») n'est plus reconnu par ce motif. Les motifs qui reconnaissent un format (clés `sk-`, jetons GitHub, JWT, longues chaînes hexadécimales, clés privées) restent actifs où que soit le secret.
 
 ## Premier essai du 30 novembre 2026
 
@@ -420,4 +420,4 @@ La part est faible parce que les textes du générateur et des jeux publics parl
 - L'équipe d'un ticket sans catégorie, type ou priorité connus reste vide : une équipe calculée sur des valeurs manquantes serait fausse.
 - La mémoire utilisée pendant le passage complet n'a pas été mesurée, seulement la durée.
 - Le masquage des secrets prend parfois le mot qui suit « est » pour une valeur, dans la même phrase (« le mot de passe est refusé »). C'est volontaire : mieux vaut masquer trop que pas assez.
-- Il ne reconnaît pas un secret sans format particulier écrit dans la phrase qui suit son libellé (« Mon mot de passe ? C'est … »).
+- Il ne reconnaît pas un secret sans format particulier écrit dans la phrase qui suit son libellé (« Mon mot de passe ? Il est … »).
